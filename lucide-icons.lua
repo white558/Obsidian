@@ -1,80 +1,375 @@
-local Lucide = {}
+local Registry = {}
 
-local IS_GETCUSTOMASSET_BROKEN = false
-
-if writefile and isfolder and makefolder and getcustomasset then
-	if not isfolder("lucide-icons") then
-		makefolder("lucide-icons")
+--// Helpers \\--
+local function Check(...)
+	for index = 1, select("#", ...) do
+		if typeof((select(index, ...))) ~= "function" then return false end
 	end
-
-	if not isfile("lucide-icons/version.txt") then
-		writefile("lucide-icons/version.txt", "2026-08-01T00:11:52.999045198+00:00")
-	end
-
-	local ShouldUpdate = readfile("lucide-icons/version.txt") ~= "2026-08-01T00:11:52.999045198+00:00"
-
-	if ShouldUpdate then
-		writefile("lucide-icons/version.txt", "2026-08-01T00:11:52.999045198+00:00")
-	end
-
-	for spritesheet = 1, 2 do
-		if isfile("lucide-icons/"..tostring(spritesheet)..".png") and not ShouldUpdate then
-			continue
-		end
-
-		writefile(
-			"lucide-icons/"..tostring(spritesheet)..".png",
-			game:HttpGet(
-				"https://raw.githubusercontent.com/white558/Obsidian/main/spritesheets/"..tostring(spritesheet)..".png"
-			)
-		)
-	end
-
-	local Success, _Error = pcall(function()
-		return getcustomasset("lucide-icons/1.png")
-	end)
-
-	IS_GETCUSTOMASSET_BROKEN = not Success
+	return true
 end
 
-local icons = {{"align-vertical-distribute-center","chevron-down","list-restart","table-cells-split","gavel","dna-off","refresh-ccw-dot","venus","bean","circle-question-mark","folder-code","bolt","heater","feather","align-horizontal-distribute-center","grip-vertical","pill-bottle","person-standing","badge-swiss-franc","between-horizontal-end","file-braces-corner","rotate-cw","house-plus","bus-front","shield-ellipsis","between-vertical-end","globe-lock","tags","concierge-bell","bookmark-minus","file-down","picture-in-picture","messages-square","scissors","file-check-corner","phone-call","anchor","hand-helping","text-wrap","birdhouse","wifi-off","cloud-alert","message-square","cloud-download","folder-plus","cctv-off","mirror-round","user-round","pointer","between-horizontal-start","chevrons-up-down","brush","message-circle-more","parentheses","book-up-2","flame","chevrons-up","square-dashed","square-mouse-pointer","superscript","signal","wifi-cog","hexagon","navigation-2-off","eye-off","arrows-up-from-line","file-code-corner","square-centerline-dashed-horizontal","panels-right-bottom","scaling","hash","arrow-left-from-line","ship","ticket-percent","calendar-clock","x","non-binary","voicemail","presentation","tree-palm","badge","captions-off","align-vertical-justify-center","download","mouse-right","lens-convex","focus","diamond-percent","arrow-big-up","volume-x","mouse-pointer-click","origami","hard-drive","grid-2x2-x","package-minus","cloud","pipette","corner-left-down","badge-cent","cloud-lightning","user-round-pen","arrow-left-to-line","book-open-text","monitor-cloud","parking-meter","cat","heart-handshake","dam","trees","ham","circle-pause","chess-king","bean-off","rat","separator-horizontal","ambulance","signal-zero","citrus","phone-missed","calendar-off","chart-column","battery-medium","square-minus","star-check","decimals-arrow-left","folder-output","menu","image-down","terminal","angry","circle-dot-dashed","medal","cake-slice","git-graph","armchair","tickets","qr-code","copy","goal","trending-down","creative-commons","ev-charger","user-star","road","nfc","align-center-horizontal","car","notebook-tabs","ear","videotape","sun-moon","chart-scatter","podium","toolbox","calendar","calendar-cog","gallery-horizontal","clipboard-x","list-sort-ascending","book-open","circle-pile","rectangle-ellipsis","badge-plus","badge-info","file-headphone","bow-arrow","clipboard-pen-line","user-round-key","folder-search","utensils-crossed","arrow-up","arrow-up-from-dot","align-vertical-justify-start","layers-minus","pause","shrub","flag","biceps-flexed","align-horizontal-distribute-end","donut","calendar-plus-2","move-vertical","file-pen-line","badge-russian-ruble","radius","pilcrow","corner-left-up","georgian-lari","cable","book-user","square-arrow-down","circle-plus","view","cctv","circle-arrow-left","square-off","octagon-alert","panel-bottom-dashed","book-a","align-end-vertical","thumbs-up","globe","rabbit","layers-plus","banknote-arrow-down","message-square-off","dice-4","message-circle-x","folder-x","message-circle-warning","map","move","arrow-up-left","award","arrow-down-wide-narrow","unfold-horizontal","lens-concave","motorbike","music-4","shield-x","file-volume","disc-3","file-signal","columns-4","archive-x","square-dashed-kanban","mouse-pointer-2","clock-arrow-up","clock-fading","pencil-sparkles","vegan","star-plus","message-circle-plus","fast-forward","user-pen","chess-knight","wifi-pen","files","send-to-back","alarm-clock","shopping-basket","send","brush-cleaning","skip-back","book-audio","file-scan","message-square-dashed","chevrons-left","umbrella","skip-forward","clipboard-copy","map-pin-off","arrow-up-from-line","circle-chevron-up","circle-small","align-vertical-space-between","lamp-desk","circle-arrow-up","zap","beaker","paintbrush","broccoli","chevron-up","pen-tool","database-check","form","pencil-ruler","dna","arrow-big-down-dash","chart-area","bug-off","card-sim","map-pin-search","eye-dashed","ellipse","spell-check","popcorn","blocks","washing-machine","microchip","badge-minus","cloud-sun","circle","shield-alert","map-minus","separator-vertical","scan-square","ampersands","user-search","fence","square-user-round","sunrise","strikethrough","calendar-days","folder-bookmark","banknote-arrow-up","dollar-sign","message-square-quote","list-minus","cloud-hail","eye-closed","app-window-mac","ellipsis","copy-check","satellite","bookmark-plus","folder-key","coffee","circle-power","hourglass","tickets-plane","folder-git","bomb","layers-2","battery-full","user-minus","chart-gantt","folder-tree","command","badge-dollar-sign","align-start-vertical","briefcase-conveyor-belt","message-circle-question-mark","bluetooth-off","square-square","cannabis","book","grip-horizontal","circle-minus","audio-waveform","moon-star","arrow-down-narrow-wide","database-backup","wand","receipt-turkish-lira","calendar-minus-2","copy-minus","folder-input","book-image","mouse-left","tag-plus","shirt","server-off","move-up","plug-2","chess-rook","brackets","calendar-heart","list-ordered","star-x","mic-off","arrow-big-left","square-split-horizontal","clover","sun-snow","sofa","funnel-x","clock-2","calendar-fold","fish-off","baby","database-x","fold-vertical","hop","paperclip","cigarette","minus","smile-plus","diamond-plus","file-chart-column","triangle-dashed","git-pull-request-closed","badge-check","zoom-out","zoom-in","zodiac-virgo","plug-zap","heading-4","chess-queen","graduation-cap","grid-3x2","zodiac-sagittarius","list-music","square-dashed-bottom-code","clock-7","ethernet-port","scan-text","file-up","shower-head","equal-not","zodiac-pisces","move-down","clock-arrow-down","ticket-slash","ruler","tornado","zodiac-libra","circle-user-round","zodiac-leo","zodiac-gemini","list-filter","map-pin-check","egg-off","square-kanban","cog","dog","folder-closed","swords","spotlight","panel-right-dashed","zodiac-aries","paper-bag","truck-electric","zodiac-aquarius","check-line","save","bubbles","bot","chart-bar-increasing","x-line-top","trash-2","air-vent","swiss-franc","dot","sprout","worm","file-symlink","clipboard-paste","chevron-last","book-heart","workflow","circle-parking","globe-check","cloud-check","panel-left","circle-chevron-right","wine-off","wine","squares-unite","arrow-down-up","git-fork","forward","brain-circuit","between-vertical-start","database","panel-right","wind-arrow-down","message-square-diff","popsicle","log-out","git-branch-plus","clipboard-minus","file-text","wifi-sync","bell-off","wifi-high","table-rows-split","milk-off","tv-minimal","cloud-upload","banknote","wifi","webcam-off","drumstick","wheat-off","calendar-search","wheat","weight-tilde","bell-ring","circle-chevron-left","weight","arrow-down","arrow-up-down","folder-dot","fingerprint-pattern","folder-up","whole-word","monitor","disc-2","trending-up-down","webcam","user-shield","waypoints","tv-minimal-play","circle-stop","align-vertical-space-around","waves-vertical","waves-ladder","waves-horizontal","arrow-big-down","circle-parking-off","calendar-x-2","user-plus","move-diagonal-2","bandage","gallery-horizontal-end","panel-top-dashed","octagon-minus","waves-arrow-down","tram-front","watch","indian-rupee","wand-sparkles","audio-lines","wallpaper","wallet-minimal","wallet-cards","flip-vertical-2","rocket","wallet","ear-off","vote","save-check","volume-off","shield-half","printer","megaphone-off","volume-1","arrow-big-right","section","file-clock","volume","toy-brick","square-chevron-down","dice-1","drill","app-window","shield-check","hand-metal","volleyball","spell-check-2","umbrella-off","video","list-plus","sun-dim","rotate-ccw-key","vibrate","chart-pie","venus-and-mars","cloud-backup","copy-slash","wind","vault","layout-panel-left","badge-x","circle-percent","van","circle-arrow-out-down-right","square-x","italic","chart-column-increasing","utility-pole","step-forward","utensils","a-arrow-down","container","sticker","users-round","users","user-x","user-round-x","user-round-search","log-in","import","badge-turkish-lira","square-terminal","file-music","mic-vocal","beef","route-off","file-user","user-round-cog","square-radical","user-round-check","image-upscale","book-type","smile","signpost-big","user-round-arrow-left","cloudy","user-lock","square-percent","user-key","navigation-off","arrow-left","car-taxi-front","square-play","sparkle","chevrons-right-left","user","map-pin-plus","upload","unplug","square-code","unlink","university","square-pause","align-end-horizontal","ungroup","equal","megaphone","calendar-x","unfold-vertical","lamp-ceiling","egg","undo-2","undo","underline","circle-pound-sterling","video-off","japanese-yen","type-outline","fuel","file-search-corner","library","file-terminal","circle-chevron-down","accessibility","folder-lock","square-library","amphora","turntable","tally-2","turkish-lira","truck","trophy","gamepad-directional","sheet","circle-check-big","triangle-alert","triangle","map-pinned","corner-down-left","circuit-board","trending-up","train-front-tunnel","tree-deciduous","school","folder-open-dot","book-dashed","transgender","chevron-left","bluetooth","tree-pine","receipt-indian-rupee","monitor-stop","traffic-cone","tractor","tower-control","replace-all","touchpad-off","flask-conical","touchpad","funnel","square-star","folder-sync","torus","zodiac-ophiuchus","tool-case","toilet","arrow-up-narrow-wide","fishing-hook","text-quote","toggle-left","timer-reset","frame","calendar-arrow-down","clock-12","star-minus","radar","timer","images","lollipop","book-text","timeline","lamp-floor","file-plus-corner","image","ticket-x","badge-euro","bike","squares-exclude","list-checks","send-horizontal","dices","panel-left-dashed","thermometer-sun","thermometer-snowflake","option","banknote-check","scroll-text","server-plus","thermometer","theater","message-circle-off","toggle-right","pc-case","ferris-wheel","camera-off","text-cursor-input","text-cursor","info","text-align-justify","text-align-end","group","text-align-center","battery","test-tubes","tent-tree","test-tube-diagonal","rectangle-horizontal","bug","tent","telescope","bitcoin","lamp","battery-plus","database-search","tangent","file-diff","phone-off","link","tally-3","spline-pointer","circle-alert","axis-3d","shell","tag","binoculars","tablets","tablet-smartphone","screen-share","rose","table-properties","mail-minus","table-of-contents","table-columns-split","table-cells-merge","table-2","clipboard-pen","bottle-wine","alarm-clock-off","table","list","syringe","square-arrow-right","rotate-ccw-clock","badge-pound-sterling","bookmark-check","switch-camera","wrench-off","square-arrow-out-down-left","a-arrow-up","clock-check","sunset","sun-medium","vibrate-off","mail-check","zodiac-cancer","file-chart-column-increasing","file-code","subscript","chart-column-big","stretch-vertical","stretch-horizontal","cassette-tape","battery-low","monitor-pause","stone","signpost","image-plus","calendar-arrow-up","landmark","fish-symbol","sticky-note-x","loader","bold","dice-2","file-type","clipboard-clock","beer","lectern","chart-bar-stacked","file-check","git-pull-request-create","binary","move-diagonal","sticky-note-check","door-closed","sticky-note","layout-template","stethoscope","step-back","star-off","bookmark-off","hand-heart","scroll","scan-qr-code","message-square-check","star","stamp","squirrel","brain","folder","squircle","snail","key","clock-11","earth-lock","ticket-plus","arrow-up-0-1","bell-electric","square-user","heading","book-open-check","panel-top-close","lasso-select","move-left","square-stack","square-split-vertical","square-slash","bus","square-sigma","bed-single","chart-no-axes-gantt","file-spreadsheet","square-scissors","clipboard-list","square-round-corner","contact-round","leaf","keyboard-off","square-plus","file-badge","battery-warning","mail-question-mark","arrow-down-from-line","briefcase","biohazard","rectangle-circle","braces","scale-3d","panel-top-bottom-dashed","mail-x","square-dashed-mouse-pointer","user-cog","lock-open","square-pilcrow","pizza","list-indent-decrease","arrow-up-wide-narrow","square-pi","clock-5","mouse-pointer","rotate-ccw","align-horizontal-justify-center","database-arrow-down","antenna","memory-stick","scan-eye","square-parking","square-check","heart-plus","receipt-russian-ruble","map-pin-minus-inside","git-merge","gallery-vertical-end","square-m","hand-coins","zodiac-capricorn","wifi-low","square-equal","clock","file-pen","git-compare-arrows","cloud-sun-rain","align-horizontal-justify-start","square-dot","square-divide","square-arrow-right-enter","calendar-plus","square-bottom-dashed-scissors","arrow-down-z-a","bath","square-dashed-bottom","unlink-2","square-chevron-up","pin","folder-check","square-chevron-left","book-key","ribbon","microwave","saudi-riyal","gallery-vertical","square-chart-gantt","square-centerline-dashed-vertical","square-dashed-text","map-pin-pen","move-up-left","square-asterisk","folder-heart","square-arrow-up-right","shield-cog-corner","circle-play","arrow-up-a-z","square-arrow-right-exit","square-dashed-top-solid","square-arrow-out-up-right","square-arrow-out-up-left","circle-ellipsis","swatch-book","receipt-cent","spool","folder-archive","folder-symlink","columns-3","ban","message-square-x","paint-roller","soup","archive","square-arrow-down-right","construction","building-2","circle-slash-2","package","cake","cloud-rain","chart-bar","square","wrench","spray-can","sport-shoe","smartphone","flag-triangle-right","receipt-euro","speech","bell","speaker","sparkles","music-3","chart-bar-big","user-check","proportions","spade","plane","webhook-off","carrot","square-arrow-left","file-cog","circle-dashed","solar-panel","soap-dispenser-droplet","snowflake","mailbox","squares-subtract","smartphone-nfc","chevrons-left-right-ellipsis","split","list-sort-descending","sliders-vertical","forklift","sliders-horizontal","alarm-clock-minus","heart-x","eraser","book-marked","package-search","bluetooth-connected","rotate-ccw-square","chart-no-axes-column","cannabis-off","folder-kanban","message-square-plus","mars-stroke","skull","siren","signature","file-box","signal-medium","paint-bucket","glass-water","signal-low","glasses","piggy-bank","maximize-2","cuboid","cloud-off","check-check","activity","axe","plane-takeoff","sigma","cloud-rain-wind","flower","expand","copy-x","file-axis-3d","radical","chart-column-decreasing","shrimp","bug-play","align-vertical-distribute-start","highlighter","waves-arrow-up","tally-5","shopping-bag","ship-wheel","shield-user","circle-divide","shield-question-mark","shield-plus","shield-off","life-buoy","hard-hat","shield-keyhole","volume-2","battery-charging","russian-ruble","square-arrow-up-left","brick-wall-shield","footprints","shield-cog","building","shield-ban","shield","shelving-unit","tag-x","book-alert","link-2","astroid","bell-minus","image-up","closed-caption","drum","arrow-up-z-a","sun","share","shapes","file-key","settings-2","settings","scissors-line-dashed","server-crash","server-cog","server","ticket-check","combine","search-x","search-slash","mountain","mars","picture-in-picture-2","radio-off","flower-2","search-code","squares-intersect","search-alert","search","keyboard-music","star-half","screen-share-off","code-xml","pencil-line","mails","brain-cog","tablet","loader-circle","pi","trash","book-down","hdmi-port","scan-search","case-upper","circle-fading-arrow-up","redo","croissant","move-down-right","scan-face","barcode","scan-box","scan-barcode","bed","scan","divide","grape","remove-formatting","party-popper","file-chart-pie","save-plus","file-braces","dice-6","save-off","blender","image-minus","zap-off","square-check-big","satellite-dish","sandwich","salad","laptop-minimal","sailboat","monitor-check","map-pin-minus","file-minus-corner","chart-spline","message-square-more","rows-4","chart-candlestick","rows-3","arrow-down-a-z","rows-2","router","move-horizontal","file-sliders","frown","route","cup-soda","rewind","rotate-cw-fading-clock","sword","rotate-3d","roller-coaster","earth","slice","dice-3","milk","mouse-pointer-ban","crown","circle-slash","circle-star","rotate-cw-square","atom","package-x","bed-double","list-chevrons-up-down","circle-dot","file-exclamation-point","hand-fist","message-circle-code","folder-git-2","message-square-code","reply","towel-rack","replace","arrow-big-left-dash","repeat-off","dumbbell","repeat-2","repeat-1","repeat","scale","regex","flashlight","panel-top-open","refrigerator","refresh-cw-off","notebook","redo-2","refresh-cw","square-menu","brick-wall","monitor-smartphone","laptop","scan-line","clock-4","square-arrow-up","book-minus","file-question-mark","rectangle-vertical","rectangle-goggles","save-pen","arrow-down-to-line","receipt-swiss-franc","refresh-ccw","venetian-mask","calendar-check-2","receipt-japanese-yen","spline","banknote-x","git-pull-request-create-arrow","pound-sterling","circle-check","ratio","rainbow","phone","radio-receiver","radio","radiation","timer-off","arrow-big-right-dash","quote","pyramid","puzzle","backpack","projector","list-check","printer-check","power-off","mic-signal","arrow-down-right","power","receipt","wifi-zero","folder-minus","list-collapse","plus","plug","image-off","play-off","play","plane-landing","pin-off","square-chevron-right","mail-search","pill","bone-fracture","microscope","pilcrow-left","pickaxe","piano","tally-1","ampersand","ad","shopping-cart","align-vertical-justify-end","phone-incoming","alarm-smoke","phone-forwarded","file-input","clock-8","hand-grab","cloud-cog","blend","hd","radio-tower","list-tree","droplet","grid-2x2","eye","phi","percent","banana","gpu","pentagon","pencil-off","circle-equal","delete","pen-off","pen-line","headset","text-initial","arrow-up-right","move-right","leafy-green","message-square-dot","file-chart-line","columns-3-cog","parasol","calendar-minus","minimize-2","panels-left-bottom","panel-top","cone","panel-right-open","file-image","panel-right-close","palette","barrel","gallery-thumbnails","panel-left-right-dashed","cpu","panel-left-open","thumbs-down","merge","hamburger","bird","hat-glasses","code","helicopter","panel-bottom-close","panel-bottom","panda","file-video-camera","paintbrush-vertical","kanban","bone","apple","rocking-chair","bot-off","package-plus","package-open","diameter","circle-arrow-out-up-left","package-2","cable-car","arrow-down-left","square-activity","orbit","cigarette-off","omega","message-circle","circle-arrow-out-up-right","locate-fixed","octagon-pause","fold-horizontal","shovel","calendar-1","cloud-moon","square-arrow-out-down-right","nut-off","clock-plus","circle-euro","cloud-snow","anvil","arrow-big-up-dash","nut","notepad-text-dashed","notepad-text","list-video","monitor-off","newspaper","chevrons-down-up","clipboard-plus","circle-x","list-end","network","navigation-2","chevrons-right","navigation","message-square-reply","corner-down-right","music-2","summary","lamp-wall-down","move-up-right","paw-print","ellipsis-vertical","globe-off","square-stop","arrow-up-1-0","align-horizontal-justify-end","scan-heart","align-vertical-distribute-end","heart-crack","airplay","move-down-left","move-3d","message-square-share","monitor-x","bell-check","database-minus","square-pen","mouse-off","lasso","dice-5","octagon","ticket","moon","monitor-up","train-front","bookmark","monitor-speaker","album","monitor-play","chart-bar-decreasing","database-plus","calendar-sync","funnel-plus","store","circle-arrow-down","notebook-pen","egg-fried","message-circle-heart","monitor-dot","corner-right-up","monitor-cog","ruler-dimension-line","user-round-plus","panel-left-close","milestone","pilcrow-right","user-round-minus","mic-audio-lines","mic","mail-plus","case-sensitive","message-square-warning","message-square-text","mouse-pointer-2-off","drone","slash","message-square-lock","aperture","arrow-right-left","message-square-heart","vector-square","circle-gauge","gem","check","text-search","arrow-down-to-dot","monitor-down","message-circle-dashed","chef-hat","message-circle-check","meh","file-archive","signal-high","inbox","flip-horizontal-2","maximize","image-play","align-horizontal-space-between","kayak","calendar-check","database-zap","droplets","calendar-range","map-pin-x-inside","map-pin-x","layout-list","file-search","heart","alarm-clock-plus","circle-dollar-sign","usb","house","receipt-pound-sterling","file-digit","map-pin","id-card","mouse","minimize","mail","magnet","circle-arrow-right","logs","book-x","mirror-rectangular","lock-keyhole-open","lock-keyhole","lock","headphone-off","asterisk","calculator","octagon-x","languages","locate","alarm-clock-check","guitar","loader-pinwheel","beer-off","scooter","square-parking-off","notebook-text","arrow-right-to-line","ticket-minus","tally-4","zodiac-taurus","list-indent-increase","door-open","flag-triangle-left","grid-3x3","file","keyboard","pocket-knife","book-copy","castle","car-front","clock-alert","reply-all","cloud-moon-rain","clipboard-type","list-chevrons-down-up","list-todo","printer-x","link-2-off","list-start","line-style","a-large-small","line-squiggle","line-dot-right-horizontal","map-plus","lightbulb","ligature","library-big","database-arrow-up","arrow-right-from-line","flame-kindling","square-power","layout-panel-top","bring-to-front","layout-grid","layout-freeform","bell-plus","layout-dashboard","layers","laugh","folders","mail-warning","book-plus","land-plot","lamp-wall-up","chevrons-left-right","chart-line","file-lock","cast","circle-fading-plus","clock-10","undo-dot","target","list-filter-plus","key-square","drama","file-type-corner","baseline","martini","contrast","joystick","candy-off","iteration-cw","book-check","iteration-ccw","book-lock","inspection-panel","briefcase-medical","calendars","text-align-start","infinity","hop-off","warehouse","sticky-notes","drafting-compass","save-all","id-card-lanyard","ice-cream-cone","ice-cream-bowl","house-wifi","house-plug","fishing-rod","book-headphones","credit-card","house-heart","hotel","hospital","shredder","panel-bottom-open","heart-pulse","heart-off","heart-minus","balloon","map-pin-plus-inside","bookmark-x","badge-question-mark","pen","file-stack","candy-cane","heading-6","heading-5","gamepad-2","heading-3","heading-2","heading-1","haze","shield-minus","circle-off","dessert","eclipse","church","hard-drive-upload","cylinder","badge-japanese-yen","hard-drive-download","receipt-text","handbag","hand-platter","hand","hammer","file-output","disc-album","grip","arrow-down-0-1","captions","flashlight-off","grid-2x2-check","philippine-peso","badge-alert","globe-x","folder-pen","cross","git-pull-request-draft","chevron-right","sticky-note-minus","square-arrow-down-left","share-2","git-merge-conflict","git-compare","git-commit-vertical","git-commit-horizontal","clipboard","git-branch","chess-pawn","gift","briefcase-business","ghost","message-circle-reply","gauge","triangle-right","folder-clock","gamepad","fullscreen","type","webhook","folder-search-2","align-horizontal-distribute-start","folder-root","folder-open","pointer-off","turtle","camera","compass","folder-cog","git-pull-request","bluetooth-searching","arrow-up-to-line","squircle-dashed","clock-3","badge-percent","shuffle","flask-round","flask-conical-off","grid-2x2-plus","flag-off","box","fish","clock-1","file-heart","fire-extinguisher","space","film","file-x-corner","file-x","corner-up-left","clock-6","zodiac-scorpio","key-round","headphones","tv","contact","file-play","rss","file-minus","at-sign","map-pin-check-inside","sticky-note-off","music","handshake","fan","circle-user","copy-plus","factory","external-link","shrink","euro","equal-approximately","search-check","clipboard-check","columns-2","droplet-off","cloud-sync","align-center-vertical","dock","disc","diff","cloud-fog","mosque","diamond-minus","map-pin-house","package-check","chevron-first","pencil","component","list-x","currency","crosshair","corner-up-right","crop","clock-arrow-left","corner-right-down","copyright","badge-indian-rupee","copyleft","redo-dot","cookie","align-start-horizontal","chart-column-stacked","file-plus","git-pull-request-arrow","computer","decimals-arrow-right","bell-dot","folder-down","coins","club","align-horizontal-space-around","door-closed-locked","cloud-drizzle","diamond","blinds","clock-arrow-right","clock-9","book-search","git-branch-minus","clapperboard","recycle","mountain-snow","luggage","circle-arrow-out-down-left","bot-message-square","phone-outgoing","smartphone-charging","chevrons-down","train-track","chess-bishop","cherry","sticky-note-plus","chart-no-axes-column-increasing","chart-no-axes-column-decreasing","chart-network","chart-no-axes-combined","metronome","case-lower","arrow-down-1-0","caravan","candy","arrow-left-right","lightbulb-off","panels-top-left","beef-off","locate-off","annoyed","test-tube","brick-wall-fire","cooking-pot","boxes","boom-box","book-up","laptop-minimal-check","mail-open","square-function","baggage-claim","variable","arrow-right","archive-restore"},{if getcustomasset and not IS_GETCUSTOMASSET_BROKEN then getcustomasset("lucide-icons/1.png") else "rbxassetid://97094673406254",if getcustomasset and not IS_GETCUSTOMASSET_BROKEN then getcustomasset("lucide-icons/2.png") else "rbxassetid://133793424990105"},{[48]={{1,{24,24},{150,25}},{1,{24,24},{275,350}},{1,{24,24},{400,650}},{1,{24,24},{975,725}},{1,{24,24},{175,750}},{1,{24,24},{300,500}},{1,{24,24},{450,850}},{2,{24,24},{200,100}},{1,{24,24},{75,325}},{1,{24,24},{275,400}},{1,{24,24},{400,500}},{1,{24,24},{75,375}},{1,{24,24},{50,925}},{1,{24,24},{825,25}},{1,{24,24},{25,100}},{1,{24,24},{150,800}},{1,{24,24},{650,600}},{1,{24,24},{375,850}},{1,{24,24},{325,50}},{1,{24,24},{125,300}},{1,{24,24},{650,200}},{1,{24,24},{400,925}},{1,{24,24},{775,225}},{1,{24,24},{0,525}},{1,{24,24},{975,450}},{1,{24,24},{75,350}},{1,{24,24},{525,425}},{1,{24,24},{950,775}},{1,{24,24},{425,325}},{1,{24,24},{325,175}},{1,{24,24},{300,550}},{1,{24,24},{775,475}},{1,{24,24},{750,375}},{1,{24,24},{700,675}},{1,{24,24},{500,350}},{1,{24,24},{300,925}},{1,{24,24},{75,125}},{1,{24,24},{875,100}},{1,{24,24},{825,950}},{1,{24,24},{350,100}},{2,{24,24},{275,100}},{1,{24,24},{575,150}},{1,{24,24},{775,350}},{1,{24,24},{475,250}},{1,{24,24},{0,900}},{1,{24,24},{525,75}},{1,{24,24},{325,800}},{2,{24,24},{25,225}},{1,{24,24},{925,350}},{1,{24,24},{100,325}},{1,{24,24},{625,25}},{1,{24,24},{175,350}},{1,{24,24},{500,600}},{1,{24,24},{800,425}},{1,{24,24},{475,25}},{1,{24,24},{850,50}},{1,{24,24},{600,50}},{1,{24,24},{975,575}},{1,{24,24},{725,825}},{1,{24,24},{900,775}},{1,{24,24},{825,625}},{2,{24,24},{350,25}},{1,{24,24},{0,975}},{1,{24,24},{800,375}},{1,{24,24},{75,750}},{1,{24,24},{200,125}},{1,{24,24},{425,425}},{1,{24,24},{925,600}},{1,{24,24},{925,300}},{1,{24,24},{425,925}},{1,{24,24},{625,350}},{1,{24,24},{50,225}},{1,{24,24},{700,725}},{1,{24,24},{975,850}},{1,{24,24},{275,275}},{2,{24,24},{350,50}},{1,{24,24},{625,550}},{2,{24,24},{25,275}},{1,{24,24},{775,500}},{2,{24,24},{50,50}},{1,{24,24},{250,125}},{1,{24,24},{275,300}},{1,{24,24},{75,100}},{1,{24,24},{50,750}},{1,{24,24},{475,675}},{1,{24,24},{125,900}},{1,{24,24},{600,300}},{1,{24,24},{700,100}},{1,{24,24},{100,150}},{2,{24,24},{250,75}},{1,{24,24},{525,625}},{1,{24,24},{200,975}},{1,{24,24},{675,300}},{1,{24,24},{275,675}},{1,{24,24},{925,275}},{1,{24,24},{100,625}},{1,{24,24},{550,700}},{1,{24,24},{750,25}},{1,{24,24},{250,100}},{1,{24,24},{375,350}},{2,{24,24},{125,125}},{1,{24,24},{0,275}},{1,{24,24},{100,375}},{1,{24,24},{275,850}},{1,{24,24},{775,450}},{1,{24,24},{550,50}},{1,{24,24},{225,750}},{1,{24,24},{300,475}},{2,{24,24},{0,100}},{1,{24,24},{50,900}},{1,{24,24},{450,225}},{1,{24,24},{400,225}},{1,{24,24},{100,300}},{1,{24,24},{975,325}},{1,{24,24},{900,500}},{1,{24,24},{175,25}},{1,{24,24},{850,600}},{1,{24,24},{0,675}},{1,{24,24},{975,275}},{1,{24,24},{100,450}},{1,{24,24},{200,400}},{1,{24,24},{225,175}},{1,{24,24},{750,800}},{1,{24,24},{650,950}},{1,{24,24},{25,750}},{1,{24,24},{50,850}},{1,{24,24},{650,450}},{1,{24,24},{600,400}},{1,{24,24},{925,825}},{1,{24,24},{50,150}},{1,{24,24},{50,600}},{1,{24,24},{775,325}},{1,{24,24},{475,75}},{1,{24,24},{825,125}},{1,{24,24},{25,200}},{1,{24,24},{975,875}},{1,{24,24},{575,700}},{1,{24,24},{75,675}},{1,{24,24},{425,525}},{2,{24,24},{125,0}},{1,{24,24},{575,200}},{1,{24,24},{200,625}},{2,{24,24},{250,25}},{1,{24,24},{700,625}},{1,{24,24},{650,525}},{1,{24,24},{125,0}},{1,{24,24},{175,400}},{1,{24,24},{575,600}},{1,{24,24},{600,225}},{2,{24,24},{75,225}},{1,{24,24},{700,950}},{1,{24,24},{600,25}},{1,{24,24},{975,300}},{1,{24,24},{975,925}},{1,{24,24},{500,75}},{1,{24,24},{250,300}},{1,{24,24},{375,550}},{1,{24,24},{425,275}},{1,{24,24},{375,675}},{1,{24,24},{75,400}},{1,{24,24},{400,275}},{1,{24,24},{650,650}},{1,{24,24},{25,325}},{1,{24,24},{125,225}},{1,{24,24},{250,600}},{1,{24,24},{75,425}},{1,{24,24},{525,175}},{2,{24,24},{175,75}},{1,{24,24},{875,50}},{2,{24,24},{125,150}},{1,{24,24},{225,100}},{1,{24,24},{75,225}},{1,{24,24},{25,150}},{1,{24,24},{475,550}},{1,{24,24},{725,500}},{1,{24,24},{450,975}},{1,{24,24},{900,0}},{1,{24,24},{25,400}},{1,{24,24},{0,125}},{1,{24,24},{175,625}},{1,{24,24},{75,475}},{1,{24,24},{950,225}},{1,{24,24},{0,850}},{1,{24,24},{350,25}},{1,{24,24},{325,950}},{1,{24,24},{675,575}},{1,{24,24},{725,50}},{1,{24,24},{125,800}},{1,{24,24},{500,50}},{1,{24,24},{425,75}},{1,{24,24},{800,700}},{1,{24,24},{350,325}},{2,{24,24},{50,250}},{1,{24,24},{500,100}},{1,{24,24},{450,200}},{1,{24,24},{700,850}},{1,{24,24},{400,775}},{1,{24,24},{600,600}},{1,{24,24},{475,0}},{1,{24,24},{50,75}},{1,{24,24},{875,925}},{1,{24,24},{450,500}},{1,{24,24},{525,750}},{1,{24,24},{450,575}},{1,{24,24},{100,275}},{1,{24,24},{975,150}},{1,{24,24},{550,250}},{1,{24,24},{350,750}},{1,{24,24},{750,175}},{1,{24,24},{375,725}},{1,{24,24},{925,175}},{1,{24,24},{925,250}},{1,{24,24},{25,275}},{1,{24,24},{25,300}},{1,{24,24},{125,150}},{2,{24,24},{125,75}},{1,{24,24},{150,875}},{1,{24,24},{725,425}},{1,{24,24},{850,325}},{1,{24,24},{775,650}},{1,{24,24},{375,500}},{1,{24,24},{400,400}},{1,{24,24},{675,200}},{1,{24,24},{575,175}},{1,{24,24},{75,150}},{1,{24,24},{625,900}},{1,{24,24},{575,575}},{1,{24,24},{725,0}},{1,{24,24},{675,50}},{1,{24,24},{475,750}},{2,{24,24},{275,25}},{1,{24,24},{925,700}},{1,{24,24},{450,650}},{1,{24,24},{850,0}},{2,{24,24},{25,200}},{1,{24,24},{375,250}},{2,{24,24},{250,125}},{1,{24,24},{275,600}},{1,{24,24},{950,450}},{1,{24,24},{50,50}},{1,{24,24},{625,800}},{1,{24,24},{925,475}},{1,{24,24},{200,325}},{1,{24,24},{700,750}},{1,{24,24},{425,50}},{1,{24,24},{750,125}},{1,{24,24},{250,850}},{1,{24,24},{25,600}},{2,{24,24},{25,150}},{1,{24,24},{675,775}},{1,{24,24},{625,75}},{1,{24,24},{275,800}},{1,{24,24},{50,250}},{1,{24,24},{150,500}},{1,{24,24},{200,475}},{1,{24,24},{200,0}},{1,{24,24},{850,175}},{1,{24,24},{300,350}},{2,{24,24},{300,100}},{1,{24,24},{125,275}},{1,{24,24},{700,500}},{1,{24,24},{225,300}},{1,{24,24},{150,475}},{1,{24,24},{600,625}},{1,{24,24},{200,575}},{1,{24,24},{625,300}},{1,{24,24},{500,725}},{1,{24,24},{275,525}},{1,{24,24},{0,225}},{1,{24,24},{475,125}},{1,{24,24},{125,400}},{1,{24,24},{125,450}},{1,{24,24},{175,900}},{1,{24,24},{100,725}},{1,{24,24},{425,400}},{1,{24,24},{600,875}},{1,{24,24},{900,375}},{1,{24,24},{225,225}},{2,{24,24},{0,325}},{1,{24,24},{575,550}},{1,{24,24},{75,275}},{1,{24,24},{175,550}},{1,{24,24},{50,625}},{1,{24,24},{525,875}},{1,{24,24},{425,650}},{1,{24,24},{875,525}},{1,{24,24},{825,550}},{1,{24,24},{125,75}},{2,{24,24},{0,250}},{1,{24,24},{800,50}},{1,{24,24},{950,650}},{1,{24,24},{950,725}},{1,{24,24},{825,825}},{1,{24,24},{225,325}},{1,{24,24},{500,400}},{1,{24,24},{75,300}},{1,{24,24},{200,600}},{1,{24,24},{925,200}},{1,{24,24},{500,550}},{1,{24,24},{400,325}},{1,{24,24},{125,700}},{1,{24,24},{175,50}},{1,{24,24},{375,450}},{1,{24,24},{200,550}},{1,{24,24},{675,675}},{1,{24,24},{275,225}},{1,{24,24},{175,725}},{1,{24,24},{725,25}},{1,{24,24},{300,375}},{1,{24,24},{850,150}},{1,{24,24},{850,975}},{1,{24,24},{275,625}},{1,{24,24},{50,400}},{1,{24,24},{500,525}},{1,{24,24},{275,125}},{2,{24,24},{50,175}},{1,{24,24},{175,425}},{1,{24,24},{800,125}},{1,{24,24},{525,225}},{1,{24,24},{200,150}},{1,{24,24},{175,0}},{1,{24,24},{325,200}},{1,{24,24},{425,675}},{1,{24,24},{175,275}},{1,{24,24},{675,900}},{1,{24,24},{300,275}},{1,{24,24},{375,125}},{1,{24,24},{175,775}},{1,{24,24},{550,125}},{1,{24,24},{50,275}},{1,{24,24},{800,350}},{1,{24,24},{250,25}},{1,{24,24},{225,550}},{2,{24,24},{50,275}},{1,{24,24},{725,575}},{1,{24,24},{150,400}},{1,{24,24},{175,575}},{1,{24,24},{225,675}},{1,{24,24},{250,225}},{1,{24,24},{650,500}},{1,{24,24},{750,950}},{1,{24,24},{675,750}},{1,{24,24},{800,600}},{1,{24,24},{975,200}},{1,{24,24},{375,875}},{1,{24,24},{300,325}},{1,{24,24},{525,0}},{1,{24,24},{175,375}},{1,{24,24},{450,600}},{1,{24,24},{900,725}},{1,{24,24},{675,450}},{1,{24,24},{200,50}},{1,{24,24},{725,850}},{1,{24,24},{50,675}},{1,{24,24},{675,975}},{1,{24,24},{850,625}},{1,{24,24},{450,475}},{1,{24,24},{275,425}},{1,{24,24},{200,350}},{1,{24,24},{175,700}},{1,{24,24},{325,25}},{1,{24,24},{100,675}},{1,{24,24},{550,350}},{1,{24,24},{925,75}},{1,{24,24},{850,375}},{1,{24,24},{525,125}},{1,{24,24},{375,750}},{1,{24,24},{975,500}},{1,{24,24},{675,125}},{1,{24,24},{575,275}},{2,{24,24},{25,100}},{1,{24,24},{725,225}},{1,{24,24},{225,125}},{2,{24,24},{375,50}},{2,{24,24},{400,25}},{2,{24,24},{425,0}},{1,{24,24},{350,900}},{1,{24,24},{425,550}},{1,{24,24},{325,300}},{1,{24,24},{375,575}},{1,{24,24},{225,725}},{2,{24,24},{50,350}},{1,{24,24},{475,575}},{1,{24,24},{675,850}},{1,{24,24},{150,550}},{1,{24,24},{250,575}},{1,{24,24},{800,575}},{1,{24,24},{450,425}},{1,{24,24},{550,875}},{1,{24,24},{325,500}},{2,{24,24},{75,325}},{1,{24,24},{300,850}},{1,{24,24},{50,650}},{1,{24,24},{925,900}},{1,{24,24},{825,525}},{1,{24,24},{950,950}},{2,{24,24},{125,275}},{1,{24,24},{125,550}},{2,{24,24},{150,250}},{2,{24,24},{175,225}},{1,{24,24},{575,475}},{1,{24,24},{375,700}},{1,{24,24},{475,350}},{1,{24,24},{850,700}},{1,{24,24},{700,50}},{1,{24,24},{225,575}},{1,{24,24},{425,475}},{1,{24,24},{775,900}},{1,{24,24},{950,550}},{1,{24,24},{375,825}},{2,{24,24},{250,150}},{1,{24,24},{875,350}},{2,{24,24},{100,50}},{2,{24,24},{275,125}},{1,{24,24},{525,100}},{1,{24,24},{500,850}},{1,{24,24},{150,375}},{1,{24,24},{125,375}},{1,{24,24},{400,200}},{2,{24,24},{375,25}},{2,{24,24},{0,75}},{1,{24,24},{75,0}},{1,{24,24},{850,825}},{1,{24,24},{75,725}},{1,{24,24},{900,600}},{2,{24,24},{25,350}},{1,{24,24},{575,300}},{1,{24,24},{550,150}},{1,{24,24},{225,400}},{1,{24,24},{275,200}},{2,{24,24},{50,325}},{1,{24,24},{475,200}},{1,{24,24},{550,400}},{1,{24,24},{525,200}},{1,{24,24},{425,775}},{1,{24,24},{175,475}},{2,{24,24},{100,275}},{2,{24,24},{75,300}},{1,{24,24},{775,825}},{1,{24,24},{150,125}},{1,{24,24},{850,100}},{1,{24,24},{600,325}},{1,{24,24},{500,25}},{1,{24,24},{50,375}},{1,{24,24},{50,725}},{1,{24,24},{325,875}},{2,{24,24},{150,225}},{1,{24,24},{225,875}},{1,{24,24},{875,400}},{1,{24,24},{825,250}},{1,{24,24},{25,900}},{1,{24,24},{575,125}},{1,{24,24},{525,350}},{2,{24,24},{225,150}},{1,{24,24},{225,200}},{2,{24,24},{325,50}},{1,{24,24},{875,825}},{1,{24,24},{475,650}},{2,{24,24},{150,25}},{1,{24,24},{125,600}},{1,{24,24},{0,375}},{2,{24,24},{175,200}},{2,{24,24},{175,175}},{1,{24,24},{675,150}},{2,{24,24},{25,325}},{1,{24,24},{0,550}},{2,{24,24},{0,350}},{2,{24,24},{75,275}},{1,{24,24},{175,250}},{1,{24,24},{200,450}},{2,{24,24},{50,300}},{1,{24,24},{75,200}},{1,{24,24},{100,200}},{1,{24,24},{350,550}},{1,{24,24},{225,650}},{1,{24,24},{775,150}},{2,{24,24},{375,0}},{1,{24,24},{825,325}},{1,{24,24},{425,375}},{2,{24,24},{100,25}},{2,{24,24},{150,200}},{2,{24,24},{275,0}},{2,{24,24},{200,150}},{2,{24,24},{175,0}},{1,{24,24},{150,525}},{1,{24,24},{0,175}},{2,{24,24},{225,125}},{2,{24,24},{250,100}},{2,{24,24},{275,75}},{1,{24,24},{250,0}},{1,{24,24},{500,175}},{1,{24,24},{550,25}},{2,{24,24},{0,225}},{1,{24,24},{400,750}},{1,{24,24},{125,250}},{1,{24,24},{400,525}},{1,{24,24},{250,950}},{1,{24,24},{375,800}},{2,{24,24},{325,25}},{2,{24,24},{50,25}},{2,{24,24},{350,0}},{1,{24,24},{325,675}},{2,{24,24},{75,250}},{1,{24,24},{75,250}},{2,{24,24},{100,225}},{2,{24,24},{150,175}},{2,{24,24},{175,150}},{1,{24,24},{675,225}},{1,{24,24},{675,650}},{2,{24,24},{125,200}},{1,{24,24},{625,200}},{2,{24,24},{200,125}},{1,{24,24},{600,750}},{2,{24,24},{275,50}},{1,{24,24},{950,475}},{1,{24,24},{700,575}},{1,{24,24},{750,350}},{2,{24,24},{325,0}},{1,{24,24},{150,100}},{1,{24,24},{400,975}},{1,{24,24},{450,400}},{2,{24,24},{225,100}},{2,{24,24},{25,0}},{1,{24,24},{800,725}},{1,{24,24},{625,175}},{1,{24,24},{825,0}},{1,{24,24},{150,75}},{1,{24,24},{475,925}},{1,{24,24},{850,125}},{2,{24,24},{0,300}},{1,{24,24},{625,850}},{2,{24,24},{50,125}},{2,{24,24},{100,200}},{1,{24,24},{425,625}},{1,{24,24},{750,900}},{1,{24,24},{525,800}},{2,{24,24},{150,150}},{1,{24,24},{625,0}},{2,{24,24},{225,75}},{1,{24,24},{550,175}},{1,{24,24},{125,625}},{2,{24,24},{125,250}},{2,{24,24},{0,275}},{1,{24,24},{300,725}},{1,{24,24},{275,100}},{1,{24,24},{425,250}},{2,{24,24},{50,225}},{1,{24,24},{400,250}},{1,{24,24},{900,700}},{1,{24,24},{225,775}},{1,{24,24},{250,350}},{2,{24,24},{75,200}},{1,{24,24},{825,800}},{2,{24,24},{100,175}},{1,{24,24},{0,0}},{1,{24,24},{300,450}},{1,{24,24},{775,850}},{2,{24,24},{175,100}},{2,{24,24},{150,125}},{2,{24,24},{225,50}},{2,{24,24},{50,200}},{2,{24,24},{75,175}},{1,{24,24},{850,225}},{1,{24,24},{375,625}},{1,{24,24},{300,75}},{1,{24,24},{975,625}},{1,{24,24},{50,800}},{1,{24,24},{625,500}},{1,{24,24},{400,25}},{1,{24,24},{375,950}},{1,{24,24},{425,450}},{2,{24,24},{200,50}},{1,{24,24},{850,725}},{2,{24,24},{225,25}},{1,{24,24},{450,550}},{1,{24,24},{500,0}},{1,{24,24},{950,525}},{1,{24,24},{775,675}},{2,{24,24},{250,0}},{1,{24,24},{75,650}},{2,{24,24},{75,150}},{1,{24,24},{575,975}},{2,{24,24},{100,125}},{1,{24,24},{750,425}},{1,{24,24},{300,0}},{1,{24,24},{200,375}},{1,{24,24},{925,650}},{1,{24,24},{725,750}},{1,{24,24},{0,625}},{2,{24,24},{200,75}},{1,{24,24},{200,875}},{2,{24,24},{200,25}},{2,{24,24},{225,0}},{1,{24,24},{700,825}},{2,{24,24},{0,200}},{2,{24,24},{50,150}},{1,{24,24},{625,925}},{1,{24,24},{75,50}},{2,{24,24},{75,125}},{1,{24,24},{300,525}},{1,{24,24},{725,375}},{1,{24,24},{525,50}},{2,{24,24},{100,100}},{1,{24,24},{875,150}},{1,{24,24},{450,375}},{2,{24,24},{200,0}},{2,{24,24},{150,50}},{2,{24,24},{0,175}},{1,{24,24},{325,350}},{2,{24,24},{125,175}},{1,{24,24},{150,850}},{2,{24,24},{100,75}},{1,{24,24},{525,400}},{1,{24,24},{725,150}},{1,{24,24},{75,950}},{1,{24,24},{550,325}},{1,{24,24},{225,425}},{1,{24,24},{50,0}},{1,{24,24},{150,750}},{1,{24,24},{825,725}},{1,{24,24},{100,100}},{2,{24,24},{25,125}},{1,{24,24},{900,825}},{2,{24,24},{50,100}},{2,{24,24},{75,75}},{2,{24,24},{125,25}},{1,{24,24},{250,675}},{1,{24,24},{600,800}},{1,{24,24},{275,375}},{2,{24,24},{50,75}},{2,{24,24},{150,0}},{1,{24,24},{975,125}},{1,{24,24},{0,750}},{1,{24,24},{25,650}},{2,{24,24},{75,50}},{2,{24,24},{25,25}},{2,{24,24},{75,25}},{1,{24,24},{750,625}},{1,{24,24},{100,800}},{1,{24,24},{350,125}},{2,{24,24},{25,50}},{1,{24,24},{200,425}},{1,{24,24},{125,325}},{2,{24,24},{25,75}},{1,{24,24},{875,425}},{1,{24,24},{900,250}},{2,{24,24},{50,0}},{2,{24,24},{0,25}},{2,{24,24},{0,0}},{1,{24,24},{850,475}},{1,{24,24},{975,950}},{1,{24,24},{750,150}},{1,{24,24},{950,975}},{1,{24,24},{425,500}},{1,{24,24},{625,950}},{1,{24,24},{825,100}},{1,{24,24},{925,975}},{2,{24,24},{100,300}},{1,{24,24},{900,975}},{1,{24,24},{925,950}},{1,{24,24},{0,300}},{1,{24,24},{100,775}},{1,{24,24},{875,900}},{1,{24,24},{975,900}},{1,{24,24},{900,950}},{1,{24,24},{575,350}},{1,{24,24},{375,175}},{1,{24,24},{300,400}},{1,{24,24},{975,650}},{1,{24,24},{500,775}},{1,{24,24},{875,975}},{1,{24,24},{400,600}},{1,{24,24},{775,300}},{1,{24,24},{0,475}},{1,{24,24},{950,900}},{1,{24,24},{825,200}},{1,{24,24},{825,50}},{1,{24,24},{425,575}},{1,{24,24},{900,925}},{1,{24,24},{175,175}},{1,{24,24},{0,425}},{1,{24,24},{850,750}},{1,{24,24},{725,325}},{1,{24,24},{975,425}},{1,{24,24},{475,325}},{1,{24,24},{500,700}},{1,{24,24},{950,850}},{1,{24,24},{975,825}},{1,{24,24},{250,925}},{1,{24,24},{50,325}},{1,{24,24},{600,775}},{1,{24,24},{775,625}},{1,{24,24},{925,875}},{1,{24,24},{800,975}},{1,{24,24},{475,625}},{1,{24,24},{950,925}},{1,{24,24},{675,550}},{1,{24,24},{775,75}},{1,{24,24},{450,125}},{1,{24,24},{950,825}},{1,{24,24},{925,850}},{1,{24,24},{275,725}},{1,{24,24},{775,975}},{1,{24,24},{800,950}},{1,{24,24},{100,850}},{1,{24,24},{825,925}},{1,{24,24},{150,250}},{1,{24,24},{850,900}},{1,{24,24},{975,775}},{1,{24,24},{900,850}},{1,{24,24},{600,700}},{1,{24,24},{75,450}},{1,{24,24},{950,800}},{1,{24,24},{750,975}},{1,{24,24},{325,125}},{1,{24,24},{750,275}},{1,{24,24},{200,200}},{1,{24,24},{125,650}},{1,{24,24},{800,925}},{1,{24,24},{350,500}},{1,{24,24},{950,300}},{1,{24,24},{775,275}},{1,{24,24},{875,850}},{1,{24,24},{575,900}},{1,{24,24},{500,150}},{1,{24,24},{350,0}},{1,{24,24},{575,825}},{1,{24,24},{975,750}},{1,{24,24},{425,25}},{1,{24,24},{775,925}},{1,{24,24},{825,875}},{1,{24,24},{625,750}},{1,{24,24},{600,725}},{1,{24,24},{900,800}},{1,{24,24},{675,400}},{1,{24,24},{925,775}},{1,{24,24},{950,750}},{1,{24,24},{700,975}},{1,{24,24},{725,950}},{1,{24,24},{500,200}},{1,{24,24},{100,400}},{1,{24,24},{100,0}},{1,{24,24},{850,850}},{1,{24,24},{200,850}},{1,{24,24},{750,925}},{1,{24,24},{600,900}},{1,{24,24},{550,775}},{1,{24,24},{0,350}},{1,{24,24},{350,150}},{1,{24,24},{825,850}},{2,{24,24},{0,375}},{1,{24,24},{750,750}},{1,{24,24},{25,0}},{1,{24,24},{700,25}},{1,{24,24},{925,750}},{1,{24,24},{725,925}},{2,{24,24},{175,125}},{1,{24,24},{700,375}},{2,{24,24},{225,175}},{1,{24,24},{600,250}},{1,{24,24},{400,450}},{1,{24,24},{800,850}},{1,{24,24},{300,300}},{1,{24,24},{850,800}},{1,{24,24},{875,775}},{1,{24,24},{0,575}},{1,{24,24},{250,150}},{1,{24,24},{150,975}},{1,{24,24},{925,725}},{1,{24,24},{750,700}},{1,{24,24},{500,500}},{1,{24,24},{350,200}},{1,{24,24},{700,325}},{1,{24,24},{150,725}},{1,{24,24},{650,975}},{1,{24,24},{125,925}},{1,{24,24},{100,350}},{1,{24,24},{600,200}},{1,{24,24},{475,400}},{1,{24,24},{650,50}},{1,{24,24},{350,75}},{1,{24,24},{175,850}},{1,{24,24},{375,225}},{1,{24,24},{475,375}},{1,{24,24},{675,275}},{1,{24,24},{450,0}},{1,{24,24},{375,775}},{1,{24,24},{750,875}},{1,{24,24},{125,675}},{1,{24,24},{975,675}},{1,{24,24},{250,775}},{1,{24,24},{800,825}},{1,{24,24},{850,775}},{1,{24,24},{950,675}},{1,{24,24},{300,200}},{1,{24,24},{900,75}},{1,{24,24},{575,800}},{1,{24,24},{875,500}},{1,{24,24},{300,800}},{1,{24,24},{875,750}},{1,{24,24},{675,925}},{1,{24,24},{700,900}},{1,{24,24},{450,75}},{1,{24,24},{725,200}},{1,{24,24},{725,875}},{1,{24,24},{925,550}},{1,{24,24},{975,50}},{1,{24,24},{325,375}},{1,{24,24},{575,250}},{1,{24,24},{950,875}},{1,{24,24},{175,125}},{1,{24,24},{275,150}},{1,{24,24},{925,675}},{1,{24,24},{350,625}},{1,{24,24},{125,350}},{1,{24,24},{275,925}},{1,{24,24},{575,450}},{1,{24,24},{250,900}},{1,{24,24},{650,925}},{1,{24,24},{700,875}},{1,{24,24},{750,825}},{1,{24,24},{550,0}},{1,{24,24},{775,800}},{1,{24,24},{25,375}},{1,{24,24},{0,600}},{1,{24,24},{625,250}},{1,{24,24},{800,775}},{1,{24,24},{600,100}},{1,{24,24},{825,750}},{1,{24,24},{350,400}},{1,{24,24},{225,800}},{1,{24,24},{925,100}},{1,{24,24},{900,675}},{1,{24,24},{700,150}},{1,{24,24},{175,225}},{1,{24,24},{600,475}},{1,{24,24},{0,250}},{1,{24,24},{275,250}},{1,{24,24},{400,50}},{1,{24,24},{675,625}},{1,{24,24},{0,500}},{1,{24,24},{475,875}},{1,{24,24},{300,900}},{1,{24,24},{525,550}},{1,{24,24},{600,925}},{2,{24,24},{125,100}},{1,{24,24},{900,175}},{1,{24,24},{950,625}},{1,{24,24},{525,725}},{1,{24,24},{550,500}},{1,{24,24},{275,50}},{1,{24,24},{975,600}},{1,{24,24},{200,500}},{1,{24,24},{500,650}},{1,{24,24},{475,850}},{1,{24,24},{125,25}},{1,{24,24},{275,500}},{1,{24,24},{0,200}},{1,{24,24},{675,425}},{1,{24,24},{975,400}},{1,{24,24},{650,900}},{1,{24,24},{825,700}},{1,{24,24},{150,825}},{1,{24,24},{800,500}},{1,{24,24},{325,750}},{1,{24,24},{775,175}},{1,{24,24},{325,600}},{1,{24,24},{800,750}},{1,{24,24},{975,0}},{2,{24,24},{200,200}},{2,{24,24},{300,75}},{1,{24,24},{900,650}},{1,{24,24},{625,100}},{1,{24,24},{875,0}},{1,{24,24},{900,50}},{1,{24,24},{200,525}},{1,{24,24},{75,75}},{1,{24,24},{925,625}},{1,{24,24},{950,600}},{1,{24,24},{650,850}},{1,{24,24},{50,500}},{1,{24,24},{950,575}},{1,{24,24},{100,175}},{1,{24,24},{325,75}},{1,{24,24},{650,875}},{2,{24,24},{25,175}},{1,{24,24},{725,800}},{1,{24,24},{575,675}},{1,{24,24},{475,425}},{1,{24,24},{775,750}},{1,{24,24},{225,250}},{1,{24,24},{725,600}},{1,{24,24},{525,600}},{1,{24,24},{650,700}},{1,{24,24},{300,625}},{1,{24,24},{875,650}},{1,{24,24},{900,625}},{1,{24,24},{575,950}},{1,{24,24},{250,825}},{1,{24,24},{200,950}},{1,{24,24},{975,550}},{1,{24,24},{250,650}},{1,{24,24},{550,950}},{1,{24,24},{450,950}},{1,{24,24},{375,300}},{1,{24,24},{125,175}},{1,{24,24},{625,875}},{1,{24,24},{550,975}},{1,{24,24},{675,825}},{1,{24,24},{700,800}},{1,{24,24},{0,650}},{1,{24,24},{875,800}},{1,{24,24},{925,375}},{1,{24,24},{500,975}},{1,{24,24},{525,375}},{1,{24,24},{850,75}},{1,{24,24},{600,150}},{1,{24,24},{175,200}},{1,{24,24},{800,325}},{1,{24,24},{750,450}},{1,{24,24},{800,675}},{1,{24,24},{50,175}},{1,{24,24},{825,675}},{1,{24,24},{375,375}},{1,{24,24},{50,475}},{1,{24,24},{250,425}},{1,{24,24},{800,400}},{1,{24,24},{450,100}},{1,{24,24},{250,475}},{1,{24,24},{350,250}},{1,{24,24},{875,725}},{2,{24,24},{400,0}},{1,{24,24},{925,575}},{1,{24,24},{975,525}},{1,{24,24},{475,975}},{1,{24,24},{0,875}},{1,{24,24},{900,400}},{1,{24,24},{650,825}},{1,{24,24},{150,275}},{1,{24,24},{675,800}},{1,{24,24},{700,775}},{1,{24,24},{875,300}},{1,{24,24},{450,150}},{2,{24,24},{150,75}},{1,{24,24},{650,625}},{1,{24,24},{750,725}},{1,{24,24},{450,800}},{2,{24,24},{125,225}},{1,{24,24},{100,475}},{1,{24,24},{775,725}},{1,{24,24},{375,475}},{1,{24,24},{125,525}},{1,{24,24},{825,650}},{1,{24,24},{875,600}},{1,{24,24},{900,575}},{1,{24,24},{475,600}},{1,{24,24},{800,800}},{1,{24,24},{500,950}},{1,{24,24},{75,550}},{1,{24,24},{525,950}},{1,{24,24},{350,700}},{1,{24,24},{550,900}},{1,{24,24},{650,275}},{1,{24,24},{575,875}},{1,{24,24},{0,75}},{1,{24,24},{100,875}},{1,{24,24},{275,550}},{1,{24,24},{175,300}},{1,{24,24},{850,350}},{1,{24,24},{200,250}},{1,{24,24},{500,825}},{1,{24,24},{50,550}},{1,{24,24},{325,250}},{1,{24,24},{200,700}},{1,{24,24},{950,175}},{1,{24,24},{900,200}},{1,{24,24},{650,800}},{1,{24,24},{725,725}},{1,{24,24},{800,650}},{1,{24,24},{675,175}},{1,{24,24},{875,575}},{1,{24,24},{775,425}},{1,{24,24},{600,350}},{1,{24,24},{900,550}},{1,{24,24},{575,375}},{1,{24,24},{750,500}},{1,{24,24},{825,275}},{1,{24,24},{400,375}},{1,{24,24},{300,425}},{1,{24,24},{550,75}},{1,{24,24},{25,25}},{1,{24,24},{0,325}},{1,{24,24},{475,775}},{1,{24,24},{950,500}},{1,{24,24},{275,450}},{1,{24,24},{625,275}},{1,{24,24},{175,650}},{1,{24,24},{100,650}},{1,{24,24},{725,125}},{1,{24,24},{450,825}},{1,{24,24},{275,325}},{1,{24,24},{500,925}},{1,{24,24},{100,425}},{1,{24,24},{100,75}},{1,{24,24},{975,25}},{2,{24,24},{300,50}},{1,{24,24},{825,900}},{1,{24,24},{650,775}},{1,{24,24},{725,700}},{1,{24,24},{800,625}},{1,{24,24},{100,550}},{1,{24,24},{825,600}},{1,{24,24},{850,575}},{1,{24,24},{875,550}},{1,{24,24},{50,975}},{1,{24,24},{650,325}},{1,{24,24},{925,500}},{2,{24,24},{300,25}},{1,{24,24},{300,100}},{1,{24,24},{800,550}},{1,{24,24},{575,925}},{1,{24,24},{400,125}},{1,{24,24},{675,250}},{1,{24,24},{425,975}},{1,{24,24},{25,500}},{1,{24,24},{500,900}},{1,{24,24},{750,675}},{1,{24,24},{550,850}},{1,{24,24},{725,975}},{1,{24,24},{450,25}},{1,{24,24},{800,250}},{1,{24,24},{150,175}},{1,{24,24},{250,175}},{1,{24,24},{475,525}},{1,{24,24},{600,125}},{1,{24,24},{700,125}},{1,{24,24},{250,75}},{1,{24,24},{975,700}},{1,{24,24},{625,775}},{1,{24,24},{675,725}},{1,{24,24},{150,700}},{1,{24,24},{725,675}},{1,{24,24},{700,700}},{1,{24,24},{725,650}},{1,{24,24},{825,575}},{1,{24,24},{850,550}},{1,{24,24},{750,650}},{1,{24,24},{850,950}},{1,{24,24},{550,200}},{1,{24,24},{450,925}},{1,{24,24},{475,900}},{1,{24,24},{675,475}},{1,{24,24},{875,225}},{1,{24,24},{800,450}},{1,{24,24},{425,850}},{1,{24,24},{650,250}},{1,{24,24},{500,875}},{1,{24,24},{825,775}},{1,{24,24},{550,825}},{1,{24,24},{425,950}},{1,{24,24},{950,75}},{1,{24,24},{625,975}},{1,{24,24},{650,725}},{1,{24,24},{0,725}},{1,{24,24},{550,675}},{1,{24,24},{450,625}},{1,{24,24},{475,50}},{1,{24,24},{800,900}},{1,{24,24},{175,875}},{1,{24,24},{875,375}},{2,{24,24},{100,0}},{1,{24,24},{325,150}},{1,{24,24},{525,450}},{1,{24,24},{850,525}},{1,{24,24},{25,550}},{1,{24,24},{625,50}},{1,{24,24},{475,825}},{1,{24,24},{525,250}},{1,{24,24},{325,825}},{1,{24,24},{950,425}},{1,{24,24},{400,0}},{1,{24,24},{375,975}},{1,{24,24},{400,950}},{1,{24,24},{0,400}},{1,{24,24},{775,600}},{1,{24,24},{325,475}},{1,{24,24},{350,600}},{1,{24,24},{975,350}},{1,{24,24},{750,475}},{1,{24,24},{525,325}},{1,{24,24},{525,825}},{1,{24,24},{625,225}},{1,{24,24},{500,300}},{1,{24,24},{575,775}},{1,{24,24},{275,175}},{1,{24,24},{575,425}},{2,{24,24},{325,75}},{1,{24,24},{850,675}},{1,{24,24},{700,650}},{1,{24,24},{725,625}},{1,{24,24},{750,600}},{1,{24,24},{625,400}},{1,{24,24},{775,575}},{1,{24,24},{300,825}},{1,{24,24},{300,775}},{1,{24,24},{100,750}},{1,{24,24},{575,50}},{1,{24,24},{125,975}},{1,{24,24},{900,450}},{1,{24,24},{325,275}},{1,{24,24},{925,425}},{1,{24,24},{25,225}},{1,{24,24},{950,400}},{1,{24,24},{975,375}},{1,{24,24},{275,875}},{1,{24,24},{650,225}},{1,{24,24},{550,375}},{1,{24,24},{350,975}},{1,{24,24},{375,400}},{1,{24,24},{750,575}},{1,{24,24},{450,875}},{1,{24,24},{800,875}},{1,{24,24},{575,750}},{1,{24,24},{625,700}},{1,{24,24},{550,275}},{1,{24,24},{600,850}},{1,{24,24},{575,225}},{1,{24,24},{450,675}},{1,{24,24},{550,600}},{1,{24,24},{425,350}},{1,{24,24},{225,450}},{1,{24,24},{175,500}},{1,{24,24},{425,900}},{1,{24,24},{100,225}},{1,{24,24},{825,375}},{1,{24,24},{50,350}},{1,{24,24},{675,375}},{1,{24,24},{25,625}},{1,{24,24},{275,575}},{1,{24,24},{950,25}},{1,{24,24},{575,525}},{1,{24,24},{300,600}},{1,{24,24},{275,825}},{1,{24,24},{775,550}},{1,{24,24},{975,975}},{1,{24,24},{825,500}},{1,{24,24},{225,25}},{1,{24,24},{900,425}},{1,{24,24},{650,175}},{1,{24,24},{925,400}},{1,{24,24},{950,375}},{1,{24,24},{875,450}},{1,{24,24},{450,900}},{1,{24,24},{325,975}},{1,{24,24},{800,100}},{1,{24,24},{225,975}},{1,{24,24},{350,950}},{1,{24,24},{400,900}},{1,{24,24},{525,650}},{1,{24,24},{525,775}},{1,{24,24},{375,925}},{1,{24,24},{775,775}},{1,{24,24},{375,150}},{1,{24,24},{950,200}},{1,{24,24},{600,425}},{1,{24,24},{900,475}},{1,{24,24},{225,475}},{1,{24,24},{525,975}},{1,{24,24},{150,325}},{1,{24,24},{775,100}},{1,{24,24},{575,725}},{1,{24,24},{625,675}},{1,{24,24},{550,800}},{1,{24,24},{175,100}},{1,{24,24},{775,525}},{1,{24,24},{425,875}},{2,{24,24},{250,50}},{1,{24,24},{325,225}},{1,{24,24},{850,450}},{1,{24,24},{550,925}},{1,{24,24},{25,350}},{1,{24,24},{700,250}},{1,{24,24},{850,425}},{1,{24,24},{250,400}},{1,{24,24},{950,350}},{1,{24,24},{300,975}},{1,{24,24},{900,350}},{1,{24,24},{400,875}},{1,{24,24},{350,925}},{1,{24,24},{475,800}},{1,{24,24},{925,925}},{1,{24,24},{175,75}},{1,{24,24},{550,725}},{1,{24,24},{600,675}},{1,{24,24},{625,650}},{1,{24,24},{300,50}},{1,{24,24},{675,600}},{1,{24,24},{750,300}},{1,{24,24},{750,525}},{1,{24,24},{825,450}},{1,{24,24},{650,475}},{1,{24,24},{225,50}},{1,{24,24},{800,475}},{1,{24,24},{700,600}},{2,{24,24},{200,175}},{1,{24,24},{125,775}},{1,{24,24},{650,400}},{1,{24,24},{300,950}},{1,{24,24},{325,925}},{1,{24,24},{550,450}},{1,{24,24},{425,825}},{1,{24,24},{400,850}},{1,{24,24},{500,750}},{1,{24,24},{600,650}},{1,{24,24},{750,775}},{1,{24,24},{575,500}},{1,{24,24},{625,625}},{1,{24,24},{25,425}},{1,{24,24},{550,575}},{1,{24,24},{725,525}},{1,{24,24},{825,425}},{1,{24,24},{850,400}},{1,{24,24},{925,800}},{1,{24,24},{150,50}},{1,{24,24},{0,50}},{1,{24,24},{600,825}},{1,{24,24},{50,125}},{1,{24,24},{250,975}},{1,{24,24},{25,75}},{1,{24,24},{275,950}},{1,{24,24},{175,675}},{1,{24,24},{125,575}},{1,{24,24},{925,50}},{1,{24,24},{500,225}},{1,{24,24},{300,150}},{1,{24,24},{550,425}},{1,{24,24},{375,900}},{1,{24,24},{275,775}},{1,{24,24},{750,75}},{1,{24,24},{250,700}},{1,{24,24},{50,775}},{1,{24,24},{350,875}},{1,{24,24},{400,825}},{1,{24,24},{150,225}},{1,{24,24},{400,550}},{1,{24,24},{425,800}},{1,{24,24},{525,700}},{1,{24,24},{675,0}},{1,{24,24},{800,0}},{1,{24,24},{625,600}},{1,{24,24},{650,575}},{1,{24,24},{275,700}},{1,{24,24},{900,875}},{1,{24,24},{325,0}},{1,{24,24},{225,925}},{1,{24,24},{200,825}},{1,{24,24},{200,900}},{1,{24,24},{550,300}},{1,{24,24},{625,125}},{1,{24,24},{825,400}},{1,{24,24},{125,425}},{1,{24,24},{425,700}},{1,{24,24},{950,275}},{1,{24,24},{975,250}},{1,{24,24},{400,350}},{1,{24,24},{350,850}},{1,{24,24},{200,650}},{1,{24,24},{400,800}},{1,{24,24},{675,525}},{1,{24,24},{375,25}},{1,{24,24},{350,575}},{1,{24,24},{450,750}},{1,{24,24},{600,175}},{1,{24,24},{475,725}},{1,{24,24},{900,900}},{1,{24,24},{625,475}},{1,{24,24},{25,925}},{1,{24,24},{375,75}},{1,{24,24},{600,375}},{1,{24,24},{750,0}},{1,{24,24},{25,950}},{1,{24,24},{625,575}},{1,{24,24},{550,650}},{1,{24,24},{650,550}},{1,{24,24},{400,475}},{1,{24,24},{725,475}},{1,{24,24},{100,900}},{1,{24,24},{0,450}},{1,{24,24},{125,100}},{1,{24,24},{650,675}},{1,{24,24},{150,350}},{1,{24,24},{875,325}},{1,{24,24},{900,300}},{1,{24,24},{750,50}},{1,{24,24},{375,275}},{1,{24,24},{975,225}},{1,{24,24},{525,25}},{1,{24,24},{275,0}},{1,{24,24},{875,625}},{1,{24,24},{225,950}},{1,{24,24},{550,100}},{1,{24,24},{275,900}},{1,{24,24},{325,775}},{1,{24,24},{350,300}},{1,{24,24},{100,950}},{1,{24,24},{350,825}},{1,{24,24},{575,325}},{1,{24,24},{575,850}},{1,{24,24},{400,150}},{1,{24,24},{325,400}},{1,{24,24},{725,775}},{1,{24,24},{450,725}},{1,{24,24},{650,75}},{1,{24,24},{650,25}},{1,{24,24},{225,500}},{1,{24,24},{225,0}},{1,{24,24},{125,125}},{1,{24,24},{425,750}},{1,{24,24},{500,675}},{1,{24,24},{475,700}},{1,{24,24},{250,800}},{1,{24,24},{175,950}},{1,{24,24},{675,500}},{1,{24,24},{125,500}},{1,{24,24},{475,225}},{1,{24,24},{75,600}},{1,{24,24},{625,425}},{1,{24,24},{700,475}},{1,{24,24},{775,400}},{1,{24,24},{650,0}},{1,{24,24},{725,450}},{1,{24,24},{900,225}},{1,{24,24},{775,0}},{1,{24,24},{900,275}},{1,{24,24},{775,875}},{1,{24,24},{800,225}},{1,{24,24},{175,975}},{1,{24,24},{700,525}},{1,{24,24},{400,425}},{1,{24,24},{500,450}},{1,{24,24},{600,975}},{1,{24,24},{150,150}},{1,{24,24},{100,50}},{1,{24,24},{925,450}},{1,{24,24},{125,50}},{1,{24,24},{250,725}},{1,{24,24},{50,25}},{1,{24,24},{350,800}},{1,{24,24},{425,725}},{1,{24,24},{875,250}},{1,{24,24},{850,300}},{1,{24,24},{325,100}},{1,{24,24},{175,600}},{1,{24,24},{600,950}},{1,{24,24},{625,525}},{1,{24,24},{550,475}},{1,{24,24},{525,275}},{1,{24,24},{300,875}},{1,{24,24},{875,950}},{1,{24,24},{775,375}},{1,{24,24},{875,275}},{2,{24,24},{0,50}},{1,{24,24},{225,275}},{1,{24,24},{925,225}},{1,{24,24},{0,100}},{1,{24,24},{975,175}},{1,{24,24},{425,175}},{1,{24,24},{150,625}},{1,{24,24},{575,0}},{1,{24,24},{475,450}},{1,{24,24},{900,750}},{1,{24,24},{475,175}},{1,{24,24},{600,575}},{1,{24,24},{500,325}},{1,{24,24},{525,575}},{1,{24,24},{225,900}},{1,{24,24},{675,100}},{1,{24,24},{250,875}},{1,{24,24},{850,500}},{2,{24,24},{100,150}},{1,{24,24},{525,675}},{1,{24,24},{500,625}},{1,{24,24},{700,550}},{2,{24,24},{150,100}},{1,{24,24},{700,425}},{1,{24,24},{600,525}},{1,{24,24},{625,450}},{1,{24,24},{50,525}},{1,{24,24},{825,300}},{1,{24,24},{850,275}},{1,{24,24},{600,550}},{1,{24,24},{800,25}},{1,{24,24},{625,825}},{1,{24,24},{150,950}},{1,{24,24},{200,25}},{1,{24,24},{250,50}},{1,{24,24},{175,925}},{2,{24,24},{300,0}},{1,{24,24},{575,100}},{1,{24,24},{150,775}},{1,{24,24},{500,125}},{1,{24,24},{850,925}},{1,{24,24},{200,75}},{1,{24,24},{200,925}},{1,{24,24},{550,550}},{1,{24,24},{475,150}},{1,{24,24},{600,500}},{1,{24,24},{700,400}},{1,{24,24},{750,100}},{1,{24,24},{925,525}},{1,{24,24},{350,650}},{1,{24,24},{700,200}},{1,{24,24},{800,300}},{1,{24,24},{525,475}},{1,{24,24},{25,125}},{1,{24,24},{75,925}},{1,{24,24},{300,250}},{1,{24,24},{75,700}},{1,{24,24},{725,100}},{1,{24,24},{25,525}},{1,{24,24},{150,925}},{1,{24,24},{125,950}},{1,{24,24},{325,700}},{1,{24,24},{700,175}},{1,{24,24},{75,900}},{1,{24,24},{75,25}},{1,{24,24},{75,575}},{2,{24,24},{175,50}},{1,{24,24},{725,275}},{1,{24,24},{825,475}},{1,{24,24},{325,525}},{1,{24,24},{100,975}},{1,{24,24},{625,375}},{1,{24,24},{450,700}},{1,{24,24},{400,725}},{1,{24,24},{500,575}},{1,{24,24},{725,350}},{1,{24,24},{325,325}},{1,{24,24},{800,275}},{1,{24,24},{400,100}},{1,{24,24},{350,775}},{1,{24,24},{950,125}},{1,{24,24},{925,150}},{1,{24,24},{875,200}},{1,{24,24},{325,650}},{1,{24,24},{175,150}},{1,{24,24},{425,125}},{1,{24,24},{325,850}},{1,{24,24},{675,350}},{1,{24,24},{975,100}},{1,{24,24},{25,50}},{1,{24,24},{75,875}},{1,{24,24},{150,900}},{1,{24,24},{375,50}},{1,{24,24},{675,700}},{1,{24,24},{675,875}},{1,{24,24},{550,625}},{1,{24,24},{225,75}},{1,{24,24},{825,975}},{1,{24,24},{850,875}},{2,{24,24},{0,400}},{1,{24,24},{525,525}},{1,{24,24},{100,700}},{1,{24,24},{25,850}},{1,{24,24},{200,750}},{1,{24,24},{300,575}},{1,{24,24},{900,125}},{1,{24,24},{275,975}},{1,{24,24},{375,100}},{1,{24,24},{575,25}},{1,{24,24},{225,350}},{1,{24,24},{75,625}},{1,{24,24},{800,525}},{1,{24,24},{350,375}},{1,{24,24},{450,250}},{1,{24,24},{700,350}},{1,{24,24},{300,750}},{1,{24,24},{725,550}},{1,{24,24},{825,225}},{1,{24,24},{325,725}},{1,{24,24},{850,200}},{1,{24,24},{0,25}},{1,{24,24},{875,175}},{1,{24,24},{900,150}},{1,{24,24},{950,150}},{1,{24,24},{925,125}},{1,{24,24},{975,75}},{1,{24,24},{100,925}},{1,{24,24},{250,525}},{1,{24,24},{275,25}},{1,{24,24},{875,25}},{1,{24,24},{875,700}},{1,{24,24},{275,750}},{1,{24,24},{250,275}},{1,{24,24},{350,675}},{1,{24,24},{375,650}},{1,{24,24},{200,225}},{1,{24,24},{400,625}},{1,{24,24},{425,600}},{1,{24,24},{525,500}},{1,{24,24},{700,225}},{1,{24,24},{550,525}},{1,{24,24},{50,425}},{1,{24,24},{725,300}},{1,{24,24},{775,250}},{1,{24,24},{50,575}},{1,{24,24},{150,450}},{1,{24,24},{125,725}},{1,{24,24},{600,0}},{1,{24,24},{600,75}},{1,{24,24},{350,350}},{2,{24,24},{175,25}},{1,{24,24},{775,950}},{1,{24,24},{600,450}},{1,{24,24},{25,975}},{1,{24,24},{0,800}},{1,{24,24},{500,375}},{1,{24,24},{350,50}},{1,{24,24},{850,250}},{1,{24,24},{275,475}},{1,{24,24},{125,875}},{1,{24,24},{375,200}},{1,{24,24},{175,825}},{1,{24,24},{400,75}},{1,{24,24},{200,800}},{1,{24,24},{200,275}},{1,{24,24},{250,750}},{1,{24,24},{300,225}},{1,{24,24},{475,100}},{1,{24,24},{975,800}},{1,{24,24},{300,700}},{1,{24,24},{950,50}},{2,{24,24},{25,300}},{1,{24,24},{950,700}},{1,{24,24},{25,775}},{1,{24,24},{625,725}},{1,{24,24},{650,350}},{1,{24,24},{675,325}},{1,{24,24},{700,300}},{1,{24,24},{750,250}},{1,{24,24},{800,200}},{1,{24,24},{75,800}},{1,{24,24},{300,175}},{1,{24,24},{550,225}},{1,{24,24},{825,175}},{1,{24,24},{875,125}},{1,{24,24},{900,100}},{1,{24,24},{525,900}},{1,{24,24},{575,625}},{1,{24,24},{125,850}},{1,{24,24},{175,800}},{1,{24,24},{200,775}},{1,{24,24},{200,175}},{1,{24,24},{225,850}},{1,{24,24},{250,250}},{1,{24,24},{375,0}},{1,{24,24},{575,650}},{1,{24,24},{600,275}},{1,{24,24},{400,175}},{1,{24,24},{375,600}},{1,{24,24},{400,575}},{1,{24,24},{275,650}},{1,{24,24},{450,525}},{1,{24,24},{475,500}},{1,{24,24},{500,475}},{1,{24,24},{575,400}},{1,{24,24},{900,525}},{1,{24,24},{525,150}},{1,{24,24},{775,25}},{1,{24,24},{525,300}},{1,{24,24},{575,75}},{1,{24,24},{700,275}},{1,{24,24},{325,450}},{1,{24,24},{100,250}},{1,{24,24},{725,250}},{1,{24,24},{750,550}},{1,{24,24},{775,200}},{1,{24,24},{825,150}},{1,{24,24},{800,175}},{1,{24,24},{0,950}},{1,{24,24},{25,825}},{1,{24,24},{375,425}},{1,{24,24},{125,825}},{1,{24,24},{75,175}},{1,{24,24},{250,325}},{1,{24,24},{825,75}},{1,{24,24},{325,625}},{1,{24,24},{325,900}},{1,{24,24},{275,75}},{1,{24,24},{475,475}},{1,{24,24},{25,875}},{1,{24,24},{475,300}},{1,{24,24},{650,300}},{1,{24,24},{175,450}},{1,{24,24},{725,900}},{1,{24,24},{850,650}},{1,{24,24},{650,750}},{1,{24,24},{800,150}},{1,{24,24},{875,75}},{1,{24,24},{925,25}},{1,{24,24},{950,0}},{1,{24,24},{400,300}},{1,{24,24},{0,925}},{1,{24,24},{350,275}},{1,{24,24},{75,850}},{1,{24,24},{350,175}},{1,{24,24},{100,825}},{1,{24,24},{400,700}},{1,{24,24},{200,725}},{2,{24,24},{0,125}},{1,{24,24},{450,450}},{1,{24,24},{225,700}},{1,{24,24},{500,425}},{2,{24,24},{75,100}},{2,{24,24},{100,250}},{1,{24,24},{900,25}},{1,{24,24},{150,0}},{1,{24,24},{925,0}},{1,{24,24},{75,825}},{1,{24,24},{950,325}},{2,{24,24},{0,150}},{1,{24,24},{425,150}},{1,{24,24},{500,250}},{1,{24,24},{375,525}},{1,{24,24},{625,325}},{1,{24,24},{150,300}},{1,{24,24},{300,25}},{1,{24,24},{750,850}},{1,{24,24},{250,450}},{1,{24,24},{50,300}},{1,{24,24},{975,475}},{1,{24,24},{725,175}},{1,{24,24},{775,125}},{1,{24,24},{300,650}},{1,{24,24},{50,825}},{1,{24,24},{50,450}},{1,{24,24},{125,750}},{1,{24,24},{375,325}},{1,{24,24},{225,625}},{1,{24,24},{200,675}},{1,{24,24},{775,700}},{1,{24,24},{250,625}},{1,{24,24},{350,525}},{1,{24,24},{325,550}},{1,{24,24},{650,125}},{1,{24,24},{175,525}},{2,{24,24},{25,375}},{1,{24,24},{50,950}},{1,{24,24},{300,675}},{2,{24,24},{125,50}},{1,{24,24},{325,425}},{1,{24,24},{850,25}},{1,{24,24},{875,475}},{1,{24,24},{75,775}},{1,{24,24},{125,200}},{1,{24,24},{400,675}},{1,{24,24},{700,925}},{1,{24,24},{825,350}},{1,{24,24},{750,225}},{1,{24,24},{0,825}},{1,{24,24},{100,575}},{1,{24,24},{150,600}},{1,{24,24},{25,800}},{1,{24,24},{150,675}},{1,{24,24},{475,950}},{1,{24,24},{225,600}},{1,{24,24},{350,475}},{1,{24,24},{525,850}},{1,{24,24},{675,25}},{1,{24,24},{650,100}},{1,{24,24},{775,50}},{1,{24,24},{150,575}},{1,{24,24},{100,25}},{1,{24,24},{250,550}},{1,{24,24},{350,450}},{1,{24,24},{450,350}},{1,{24,24},{425,300}},{1,{24,24},{750,400}},{1,{24,24},{725,75}},{1,{24,24},{350,725}},{1,{24,24},{950,250}},{1,{24,24},{250,375}},{1,{24,24},{450,775}},{1,{24,24},{475,275}},{1,{24,24},{225,825}},{1,{24,24},{350,425}},{1,{24,24},{450,325}},{1,{24,24},{625,150}},{1,{24,24},{500,275}},{1,{24,24},{25,675}},{1,{24,24},{700,75}},{1,{24,24},{25,725}},{1,{24,24},{150,200}},{1,{24,24},{50,700}},{1,{24,24},{500,800}},{1,{24,24},{250,500}},{1,{24,24},{0,150}},{1,{24,24},{225,375}},{1,{24,24},{800,75}},{1,{24,24},{750,200}},{1,{24,24},{450,300}},{1,{24,24},{0,775}},{1,{24,24},{300,125}},{1,{24,24},{325,575}},{1,{24,24},{675,75}},{1,{24,24},{25,700}},{1,{24,24},{50,100}},{1,{24,24},{150,650}},{1,{24,24},{450,275}},{1,{24,24},{650,150}},{1,{24,24},{250,200}},{1,{24,24},{0,700}},{1,{24,24},{100,600}},{1,{24,24},{25,450}},{1,{24,24},{50,875}},{1,{24,24},{700,0}},{1,{24,24},{550,750}},{1,{24,24},{700,450}},{1,{24,24},{750,325}},{1,{24,24},{425,225}},{1,{24,24},{175,325}},{1,{24,24},{925,325}},{1,{24,24},{525,925}},{1,{24,24},{100,525}},{2,{24,24},{75,0}},{1,{24,24},{425,200}},{1,{24,24},{450,175}},{1,{24,24},{675,950}},{1,{24,24},{75,525}},{1,{24,24},{100,500}},{1,{24,24},{125,475}},{1,{24,24},{25,575}},{1,{24,24},{725,400}},{1,{24,24},{75,500}},{1,{24,24},{50,200}},{1,{24,24},{150,425}},{1,{24,24},{350,225}},{1,{24,24},{25,250}},{1,{24,24},{950,100}},{1,{24,24},{900,325}},{1,{24,24},{425,0}},{1,{24,24},{75,975}},{1,{24,24},{25,175}},{1,{24,24},{875,875}},{1,{24,24},{425,100}},{1,{24,24},{225,525}},{1,{24,24},{25,475}},{1,{24,24},{200,300}},{1,{24,24},{450,50}},{1,{24,24},{650,375}},{1,{24,24},{650,425}},{1,{24,24},{875,675}},{1,{24,24},{225,150}},{2,{24,24},{25,250}},{1,{24,24},{200,100}},{1,{24,24},{100,125}}}}}
-local iconIndices: { string } = icons[1]
-local idIndices: { string } = icons[2]
-local iconRegistry: { [number]: { number | { number } } } = icons[3]
+local AssetManager = {}
+do
+	local BASE_PATH = "molto-icons"
 
-Lucide.Icons = iconIndices
-function Lucide.GetAsset(name: string)
-	local size = 48
+	AssetManager.Supported = Check(isfile, isfolder, makefolder, readfile, writefile, getcustomasset)
+	AssetManager.CanDelete = AssetManager.Supported and Check(listfiles, delfolder)
 
-	local iconIndex = table.find(iconIndices, name)
+	function AssetManager.Path(relative: string?): string
+		return if relative then `{BASE_PATH}/{relative}` else BASE_PATH
+	end
 
-	if not iconIndex then
+	function AssetManager.EnsureFolder(relative: string?)
+		local current = ""
+		for _, part in string.split(AssetManager.Path(relative), "/") do
+			current = if current == "" then part else `{current}/{part}`
+			if not isfolder(current) then
+				makefolder(current)
+			end
+		end
+	end
+
+	function AssetManager.IsFile(relative: string): boolean
+		local success, result = pcall(isfile, AssetManager.Path(relative))
+		return success and result == true
+	end
+
+	function AssetManager.Read(relative: string): string?
+		return if AssetManager.IsFile(relative) then readfile(AssetManager.Path(relative)) else nil
+	end
+
+	function AssetManager.Write(relative: string, data: string)
+		writefile(AssetManager.Path(relative), data)
+	end
+
+	function AssetManager.Download(relative: string, url: string, validate: ((string) -> boolean)?)
+		if AssetManager.IsFile(relative) then return end
+
+		local data = game:HttpGet(url)
+		assert(not validate or validate(data), `Invalid download for {relative}`)
+		AssetManager.Write(relative, data)
+	end
+
+	function AssetManager.ListNames(): { string }
+		local names = {}
+		for _, entry in listfiles(BASE_PATH) do
+			local name = entry:gsub("\\", "/"):gsub("/$", ""):match("([^/]+)$")
+			if name then
+				table.insert(names, name)
+			end
+		end
+		return names
+	end
+
+	function AssetManager.GetAsset(relative: string): string
+		return getcustomasset(AssetManager.Path(relative))
+	end
+end
+
+--// Constants \\--
+local ASSET_BASE_URL = "https://molto.pages.dev/"
+local DEFAULT_PROVIDER = "lucide"
+local PROVIDERS = {lucide={Hash="11d446c12405c3dcce9fcea63ca304378f0d002569c5be7431c2e946a896dd2c",FontSources={"3023058e0624db67b242be8259ad1c8bfd0baa25d2bc265496ab3f6e0cf6cbb2","d24060429c26965c0563eef73818ee939817e32cea5a8d60a3ce7f909b0f2572"},Font=true,Name="Lucide",SourceHash="0673c282baccf4ddd27b6aa413923e9004db064b696b5afb0a7e3952dbd22431",Sheets=2,License="ISC",Count=2095,FontParts=2},tabler={Hash="de0041ef23f9edba3c95e9f20f46d1a3c839d6f610a83bdcf44abd7229542e98",FontSources={"8195e5c93fd7bbd4d9d15fe17e9b26efe44cf0a33ea7eea07694dbd8037c7a0b","23456f6370d7fc077370c06c85d802c4768f21bfe70bb5b91f6a4dfea07aa8be","83da31ec40d824567641f78f70d30a1ad17c7bbb166139fc3a765ffcd2d09ef5","4c99944f07a6b2ecb43bbbda5b13550e0361a7ea38383135cc30893f9d27b0e8","8ce861237f45de04305a899db3cd95e292e6b097a4f7fa1d1fd7849701d30776"},Font=true,Name="Tabler",SourceHash="5b51978591ea66f6688a93bd24e3da217e722fc4b467d2027d0ed6ebcefca7ac",Sheets=4,License="MIT",Count=6305,FontParts=5},heroicons={Hash="da3ef30e5bda1a0cf6586a6de9789a12537d550aec9598eccc85b4326be76615",FontSources={"da02a3a8e3f2b01840e735d0025f9c898a597fa3f22802b8cf61fba7ca4dd065","1a0ce866418752177d2393a48aede97f27ba5c52239eab5e3b7a9b0de15e6c44"},Font=true,Count=1288,SourceHash="6439652a852d969b2916cffd09efb0ab9a6f2127b7b7692b7b0e48315b4b8029",Sheets=1,License="MIT",Name="Heroicons",FontParts=2},solar={Hash="01d27f4a6f5ef2740f7080fb66f89fdaca0682cff34776dd71342aed31c4788b",FontSources={"0fbc79d272ced0ecc7e9b4357c8d89c5fc58681d491c9af67cb7c16aa98db15d","c60573fba17a7a8493d8385cd2f63f5c6c2509b780a93ae358d42fdc4d724c42","9b645fa22ab9a6f9ff56f7bba9fcde3d6a9b85d09ccbd71a95e31914c636a51d","95f3976e92db9a2478efcc5629b8aec2693e33b17276ce8aa068055a1f33a08b","e12f62e3ef20c62d3a7735e915199dbc3baffbdb958c09ab24bfb1d04177ec2d","414dd9aa75fbfc2005138857544df5febe4a55e5b670d2303f2034f27e701426"},Font=true,Count=8859,SourceHash="bc5184a9d553589aad59d3375558bd13e4af5bb176dea7c89a164eabf9ee28c7",Sheets=6,License="CC BY 4.0",Name="Solar",FontParts=6},material={Hash="993be4ca36fcb877522411e30786f8fe60cfeef65173a101598a645d16767af7",FontSources={"4425cbbe00b48122e9526f66347f67b5b12e6d7f8ff320165e3f324f4c194866","c7f31caaeda57199e15b94e6a03f5b7cfc365c0fe7bd4b594d4318331df15979","874ea19f7ff611beac8077cc98bbadda90a52b374b7d3c3dc12017687cf94555","e8d6e6babc6a12e7a0d703e5df813b1f3a965359af60e3a8b3673b3289b08f77","7e80c00e76d77336e4ea67d5332d4c1e21c3e79cd48771373c04a877e2a47c79","e2bb326dab6eae516f3491c16ac606c97a50b91e40797cf24c83bc9289a0d490","8ea19612bbf24de04ee358b146c3af61ede6f1db11fd25536d73022a602631ca","472eb72acf8b80a5ee2998c01afa09d8ac5b4ad7cb8f82efd6a00aa4660d35e1","86792e6a3acd6c5aa294e30fe9f90665fa0d137d85b96091fee8ea2c1490214b","6e3b6507c9895272fe2dd1f073135bcc838e603a7afaeb2ec8332841e6a581ff","087bb1f361a113f7e3ec3118ce6f29d20b9ac5545b708c185469550fa64ac0b5","ed40ff0d0763f205a17f95fa83bec8d0a1f92aef4119f992b95a94d9050a8b26","ec71dd27d9ea3a6fd4ff488a80396328adf2c2d8f396413ce1139160defb4dfc","41e3b748421a606578891a7ecb98317777e35f7b6853e6c5e1fc7fa2fa86ed8b","c754424a1b589b740315af67f52d6f6aa1b348de97a98c8e5ccb28734b747db2","4bc3e346d9d5b1c458c5af99ba7788bbad15f15b81d551b4eba94bcb290861a7","02bf85a05bab64c5be4cf63f8ae414677027f1328fa1d74ae97ebb21163195a3"},Font=true,Name="Material Symbols",SourceHash="23bd4f231d978101790ad3bcd3e3b2eb9718b214f012b30fe1639dab1043d2b9",Sheets=11,License="Apache 2.0",Count=16475,FontParts=17},fluent={Hash="1d72f6702e4bbbf7d7b728f29f2b1d3f7f462b9aeebc112e07d1114ec7e28c9c",FontSources={"21e91032f8e038d016f28f07777f63d6acfb3cfd9a211a058a4473a24bdd060a","1d599093d1ce85121c282c4454290c7e863931e6673a33619a40d916f76ff8b0","8ae582404698799f654cf5a8aea1e609cd37a7600ca0e50519ed97254e02118d","954a0c5bd84593dbda577b5923d7fe86d21c25e41dd91e484c67bcc947fa1640","65a2b5ebc82089e9fc844bd54b03eb41a0c29b004c11900b4642f203ee0bd375","d3a65ae7af734d04cd01551bdaa66330df361b2999098072e9b4ff89c7c1a21d","425c8e47320bbc9b5916c1a645161bd982bfe1802d75d0b4c5a513c817194ef4","0b3b52b1e78ee3abbbf56bf8008b6247759e06a2b4aa843e00706bbc72b9b6d0","72f047c4e16688c5e167bb2fadf6dd95e6243fdb42017a6f65befef455987e4e","459b54e519f643aac8b4febc20ebce816f51299ea8b59ed881efdda46f97b8cf","e7c714f383b1811cb98ca9a4bfbe56587b66a01a34f16ebe31de50df891193d8","2ddf3f8f91a16e12931ade6fb05cc8e43a94866b11c6a9e18d0f65ea588ecd51","30361480085c950d0527fdebb2aa5e1aa90fe2f7343cbeeefd6047276a7b3ab0","8e0dd7a0d33cea2f1be2cbd59c69ed448edadc73e51dc939f50b0f6c84e7851f","e9b9536d31780948ef6e23cc12dea33c0f8b9dcecbaa5eb7239be46e7d7ed80e","fb65b8f1a477e93dceac67dd94cf4c0913b7f7971e91dcfd1ad739cb5a1cfcfc","bf3a54cc315d9dc1d7ddfec645176b01f3db35ddfdf3235d14a6ca7412e44e95","aa3975d48720a3e94e6e538465043f25fd5d54beeeb185a0712a1b1bd87806dc","22137120ac5aca616b37183abdc5a79664b22bb643b4be04a84f0a61e3c8653c","8a933e73735d254c8c86da88197db4ec8424ff32831b3c54a62bd21c8b7dc549","7755a8ed4934ec2d3897eb3457c3b751693ac111ca0d2a0d05474dd361ad7865","d87e8a1715675f01ad8046be1a87ea872c3f2f2bbe913cbaa64924cbee90e46d","f708be381ac72be1f5264588bfe45c1eb15cb167d5d0c9a3af64a42a1ae4bb6c","e1cbf6386abf84c7e3fe3506b5453d92792d31511578b91680bcef6ef772bb57","ba930236f8c2e606bee57ece25e83cbe1e9a49136e9e1fad0871c22d2ca60c47"},Font=true,Name="Fluent UI",SourceHash="aefd29a983af7e178aa22261a9dc424bd5dbfa19680d2dc163a46f34997796de",Sheets=13,License="MIT",Count=20334,FontParts=25},phosphor={Hash="3a5e9b8ed33e68efb30de3f96814cb55320b7d7579fa375e29cf2f9fcea4d371",FontSources={"e8c24227843917e3fc9290d8bf203705de7f4a59485d07f9401cea9d4fc3d1c9","616bc7cf12efd96cffe2ea91298d2a928e6e0a508a233ec887c97cbc9c4395bb","53f51b226944327ba01306717fe829cec5d638f4d1179b4f121af355330399d7","a4d996e7818c0514d1d1f5f068b33de5667c7c735b88414276686b29128cc829","a2c1f74720b1a04cb699b54cb3938fc81643bb7d036147753ea130ea70019bb4","32b4ec07d36dee3d04585246dbb3c82f3c178a1229cc6179827ca15fe3922776","e5c39571e65797199d631dd71df13f9ac935c784eb7f3c2abd8f3d0f58c2ff75"},Font=true,Count=9161,SourceHash="841b552595d27509a630dadd2bc5a04fc0b30e724e3b42f6f2807ef7628fd415",Sheets=6,License="MIT",Name="Phosphor",FontParts=7}}
+
+local MAX_ALIAS_DEPTH = 8
+local PRELOAD_WORKERS = 6
+
+--// Providers \\--
+type ProviderState = {
+	Id: string,
+	Icons: { string },
+	Aliases: { [string]: string },
+	Rects: { { any } },
+	NoFont: { [string]: boolean },
+	Index: { [string]: number },
+	SheetUrls: { [number]: string },
+	Folder: string,
+	FontParts: number?,
+	FontName: string,
+	Fonts: { [number]: Font | false },
+}
+
+local loadedProviders: { [string]: ProviderState } = {}
+local currentProvider = DEFAULT_PROVIDER
+
+-- Keeps only the newest build of a provider on disk
+local function PruneCache(id: string, currentFolder: string)
+	if not AssetManager.CanDelete then return end
+
+	for _, name in AssetManager.ListNames() do
+		local hash = if name:sub(1, #id + 1) == `{id}-` then name:sub(#id + 2) else nil
+		if hash and name ~= currentFolder and hash:match("^" .. string.rep("%x", 64) .. "$") then
+			pcall(delfolder, AssetManager.Path(name))
+		end
+	end
+end
+
+local function LoadProvider(id: string): ProviderState
+	local loaded = loadedProviders[id]
+	if loaded then return loaded end
+
+	local meta = PROVIDERS[id]
+	assert(meta, `Unknown icon provider "{id}"`)
+
+	local folder = `{id}-{meta.Hash}`
+	local dataFile = `{folder}/data.lua`
+	local dataUrl = `{ASSET_BASE_URL}providers/{id}.lua`
+
+	local useCustomSprites = false
+	local source: string? = nil
+
+	if AssetManager.Supported then
+		useCustomSprites = pcall(function()
+			AssetManager.EnsureFolder(folder)
+			for sheet = 1, meta.Sheets do
+				AssetManager.Download(`{folder}/{sheet}.png`, `{ASSET_BASE_URL}spritesheets/{id}/{sheet}.png`, function(data)
+					return data:sub(1, 8) == "\137PNG\r\n\26\n" -- PNG header
+				end)
+			end
+			AssetManager.GetAsset(`{folder}/1.png`)
+		end)
+
+		pcall(function()
+			AssetManager.EnsureFolder(folder)
+			AssetManager.Download(dataFile, dataUrl, function(data)
+				return data:sub(1, 6) == "return"
+			end)
+			source = AssetManager.Read(dataFile)
+		end)
+
+		if useCustomSprites then
+			pcall(PruneCache, id, folder)
+		end
+	end
+
+	local data = loadstring(source or game:HttpGet(dataUrl))()
+
+	local sheetUrls = {}
+	for sheet, fallback in data.Sheets do
+		sheetUrls[sheet] = if useCustomSprites then AssetManager.GetAsset(`{folder}/{sheet}.png`) else fallback
+	end
+
+	local index = {}
+	for position, name in data.Icons do
+		index[name] = position
+	end
+
+	-- Icons with see-through layers cannot be drawn by a one color font, so they only exist as sprites
+	local noFont = {}
+	for _, name in data.NoFont or {} do
+		noFont[name] = true
+	end
+
+	local state: ProviderState = {
+		Id = id,
+		Icons = data.Icons,
+		Aliases = data.Aliases,
+		Rects = data.Rects,
+		NoFont = noFont,
+		Index = index,
+		SheetUrls = sheetUrls,
+		Folder = folder,
+		FontParts = if meta.Font then meta.FontParts else nil,
+		FontName = meta.Name,
+		Fonts = {},
+	}
+
+	loadedProviders[id] = state
+	return state
+end
+
+-- Must match FontPartOf in scripts/build.luau
+local function FontPartOf(name: string, parts: number): number
+	local hash = 7
+	for index = 1, #name do
+		hash = (hash * 131 + string.byte(name, index)) % 2147483629
+	end
+	return hash % parts + 1
+end
+
+-- Roblox does not shape a ligature whose text starts with a digit, so the font stores those icons with a letter prefix.
+-- Must match LigatureOf in scripts/build.luau
+local function LigatureOf(name: string): string
+	return if name:match("^%d") then `x-{name}` else name
+end
+
+-- Big sets are split into several fonts, so a font is downloaded when its first icon is looked up
+local function GetFontFace(state: ProviderState, part: number): Font?
+	local cached = state.Fonts[part]
+	if cached ~= nil then return cached or nil end
+
+	local face: Font? = nil
+	if AssetManager.Supported then
+		pcall(function()
+			local ttfFile = `{state.Folder}/font-{part}.ttf`
+			local familyFile = `{state.Folder}/font-{part}.json`
+
+			AssetManager.EnsureFolder(state.Folder)
+			AssetManager.Download(ttfFile, `{ASSET_BASE_URL}fonts/{state.Id}/{state.Id}-{part}.ttf`, function(data)
+				return data:sub(1, 4) == "\0\1\0\0" -- TrueType header
+			end)
+			AssetManager.Write(familyFile, game:GetService("HttpService"):JSONEncode({
+				name = `{state.FontName} {part}`,
+				loadStrategy = "sameFamilyOnly",
+				faces = {
+					{ name = "Regular", weight = 400, style = "normal", assetId = AssetManager.GetAsset(ttfFile) },
+				},
+			}))
+
+			face = Font.new(AssetManager.GetAsset(familyFile))
+		end)
+	end
+
+	state.Fonts[part] = face or false
+	return face
+end
+
+--// API \--
+Registry.Providers = {}
+for id in PROVIDERS do
+	table.insert(Registry.Providers, id)
+end
+table.sort(Registry.Providers)
+
+function Registry.GetProviderInfo(id: string?)
+	local meta = PROVIDERS[id or currentProvider]
+	if not meta then return nil end
+
+	return { Id = id or currentProvider, Name = meta.Name, License = meta.License, Count = meta.Count }
+end
+
+function Registry.GetProvider(): string
+	return currentProvider
+end
+
+function Registry.SetProvider(id: string)
+	assert(PROVIDERS[id], `Unknown icon provider "{id}"`)
+
+	LoadProvider(id)
+	currentProvider = id
+end
+
+function Registry.GetIcons(provider: string?): { string }
+	return LoadProvider(provider or currentProvider).Icons
+end
+
+function Registry.HasIcon(name: string, provider: string?): boolean
+	return Registry.GetAsset(name, provider) ~= nil
+end
+
+local function Resolve(state: ProviderState, name: string): string
+	local resolved = name
+	for _ = 1, MAX_ALIAS_DEPTH do
+		local target = state.Aliases[resolved]
+		if not target then break end
+		resolved = target
+	end
+	return resolved
+end
+
+-- Downloads everything up front so GetAsset never yields. Without names it fetches every font part of the provider.
+-- Returns the number of font parts that are ready
+function Registry.PreloadAsync(names: { string }?, provider: string?): number
+	local state = LoadProvider(provider or currentProvider)
+	if not state.FontParts then return 0 end
+
+	local seen: { [number]: boolean } = {}
+	local queue: { number } = {}
+	local function Add(part: number)
+		if not seen[part] then
+			seen[part] = true
+			table.insert(queue, part)
+		end
+	end
+
+	if names then
+		for _, name in names do
+			local resolved = Resolve(state, name)
+			if state.Index[resolved] and not state.NoFont[resolved] then
+				Add(FontPartOf(resolved, state.FontParts))
+			end
+		end
+	else
+		for part = 1, state.FontParts do
+			Add(part)
+		end
+	end
+
+	local ready = 0
+	local function Work()
+		while true do
+			local part = table.remove(queue)
+			if not part then return end
+			if GetFontFace(state, part) then
+				ready += 1
+			end
+		end
+	end
+
+	-- Several parts download at once, the rest of the queue is picked up as workers finish
+	local workers = math.min(PRELOAD_WORKERS, #queue)
+	if typeof(task) ~= "table" or workers <= 1 then
+		Work()
+		return ready
+	end
+
+	local running = workers
+	for _ = 1, workers do
+		task.spawn(function()
+			pcall(Work)
+			running -= 1
+		end)
+	end
+	while running > 0 do
+		task.wait()
+	end
+	return ready
+end
+
+function Registry.GetAsset(name: string, provider: string?)
+	local state = LoadProvider(provider or currentProvider)
+
+	local resolved = Resolve(state, name)
+
+	local position = state.Index[resolved]
+	if not position then
 		return nil
 	end
 
-	local currentDifference = math.huge
-	local currentSize = size
+	local rect = state.Rects[position]
+	local fontPart = if state.FontParts and not state.NoFont[resolved] then FontPartOf(resolved, state.FontParts) else nil
+	local fontFace = if fontPart then GetFontFace(state, fontPart) else nil
 
-	for registrySize, _ in iconRegistry do
-		local diff = math.abs(size - registrySize)
+	return {
+		IconName = name,
+		Provider = state.Id,
+		Url = state.SheetUrls[rect[1]],
+		ImageRectSize = Vector2.new(rect[2][1], rect[2][2]),
+		ImageRectOffset = Vector2.new(rect[3][1], rect[3][2]),
 
-		if diff < currentDifference then
-			currentDifference = diff
-			currentSize = registrySize
-		end
-	end
-
-	local icon = iconRegistry[currentSize][iconIndex]
-	if icon then
-		return {
-			IconName = name,
-			Url = idIndices[icon[1]],
-			ImageRectSize = Vector2.new(icon[2][1], icon[2][2]),
-			ImageRectOffset = Vector2.new(icon[3][1], icon[3][2]),
-		}
-	end
-
-	return nil
+		-- Only present when the provider font loaded. The font shapes Text into one icon through a ligature
+		FontFace = fontFace,
+		FontPart = fontPart,
+		Text = if fontFace then LigatureOf(resolved) else nil,
+	}
 end
 
-return Lucide
+function Registry.SetIcon(iconInstance: TextLabel | ImageLabel, name: string, provider: string?)
+	assert(typeof(iconInstance) == "Instance" and (iconInstance:IsA("TextLabel") or iconInstance:IsA("ImageLabel")), "iconInstance must be a TextLabel or ImageLabel")
+	
+	local asset = Registry.GetAsset(name, provider)
+	assert(asset, `Icon "{name}" not found in provider "{provider}"`)
+
+	if iconInstance:IsA("TextLabel") then
+		assert(asset.FontFace, "Environment does not support font icons. Try using an ImageLabel instead.")
+
+		iconInstance.Text = asset.Text
+		iconInstance.FontFace = asset.FontFace
+	else
+		iconInstance.Image = asset.Url
+		iconInstance.ImageRectSize = asset.ImageRectSize
+		iconInstance.ImageRectOffset = asset.ImageRectOffset
+	end
+end
+
+return Registry
