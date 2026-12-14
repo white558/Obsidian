@@ -2780,6 +2780,7 @@ function Library:MakeResizable(UI: GuiObject, DragFrame: GuiObject, Callback: ()
     local StartPos
     local FrameSize
     local PendingSize
+    local LastSizeApply = 0
     local Dragging = false
     local Changed
     local InputBegan
@@ -2787,6 +2788,13 @@ function Library:MakeResizable(UI: GuiObject, DragFrame: GuiObject, Callback: ()
 
     local function FlushLayout()
         if PendingSize then
+            local Now = os.clock()
+            if Library.Resizing and Now - LastSizeApply < 0.007 then
+                Library:NextFrame(UI, FlushLayout)
+                return
+            end
+
+            LastSizeApply = Now
             UI.Size = PendingSize
             PendingSize = nil
         end
@@ -21407,6 +21415,7 @@ function Library:CreateWindow(WindowInfo)
         local Threshold = (WindowInfo.MinSidebarWidth + WindowInfo.SidebarCompactWidth) * WindowInfo.SidebarCollapseThreshold
         local StartPos, StartWidth
         local PendingWidth
+        local LastSidebarApply = 0
         local Dragging = false
         local Changed
 
@@ -21414,6 +21423,14 @@ function Library:CreateWindow(WindowInfo)
             if PendingWidth == nil then
                 return
             end
+
+            local Now = os.clock()
+            if Dragging and Now - LastSidebarApply < 0.007 then
+                Library:NextFrame(DividerLine, FlushSidebarWidth)
+                return
+            end
+
+            LastSidebarApply = Now
 
             local Width = PendingWidth
             PendingWidth = nil
