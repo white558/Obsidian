@@ -10,6 +10,7 @@ local UserInputService: UserInputService = cloneref(game:GetService("UserInputSe
 local TextService: TextService = cloneref(game:GetService("TextService"))
 local Teams: Teams = cloneref(game:GetService("Teams"))
 local TweenService: TweenService = cloneref(game:GetService("TweenService"))
+local Stats: Stats = cloneref(game:GetService("Stats"))
 
 local getgenv = getgenv or function()
     return shared
@@ -122,6 +123,13 @@ do
             return AssetData.Id
         end
 
+        local Env = getgenv()
+        local CachedIds = Env and Env.__ObsidianCustomAssetIds
+        if CachedIds and CachedIds[AssetName] then
+            AssetData.Id = CachedIds[AssetName]
+            return AssetData.Id
+        end
+
         local AssetID = string.format("rbxassetid://%s", AssetData.RobloxId)
 
         if getcustomasset then
@@ -133,6 +141,15 @@ do
         end
 
         AssetData.Id = AssetID
+
+        if Env then
+            if not CachedIds then
+                CachedIds = {}
+                Env.__ObsidianCustomAssetIds = CachedIds
+            end
+            CachedIds[AssetName] = AssetID
+        end
+
         return AssetID
     end
 
@@ -218,7 +235,6 @@ local Library = {
     NotificationBadges = {},
     NotificationBell = nil,
     NotificationBellMini = nil,
-    --// Primary-text color per notification type; customizable by the user
     NotificationTypeColors = {
         Error = Color3.fromRGB(255, 76, 76),
         Warning = Color3.fromRGB(255, 176, 32),
@@ -245,7 +261,6 @@ local Library = {
     --// Corners \\--
     Corners = {},
     SpecificCorners = {},
-    --// Stay fully rounded, but square off with everything else at radius 0
     PillCorners = {},
 
     --// Animations \\--
@@ -274,6 +289,9 @@ local Library = {
     --// States \\--
     Toggled = false,
     Unloaded = false,
+    Resizing = false,
+    LowPower = false,
+    WindowFadeDirty = true,
 
     --// Elements \\--
     Labels = Labels,
@@ -338,7 +356,9 @@ local Library = {
     ImageManager = CustomImageManager,
 
     --// Misc \\--
-    Notify = nil, Toggle = nil -- we love luau lsp
+    Notify = nil, Toggle = nil,
+
+    Performance = { FPS = 0, Ping = 0, Memory = 0 },
 }
 
 if RunService:IsStudio() then
@@ -444,34 +464,28 @@ local Templates = {
         ShowCustomCursor = true,
 
         --// Glow \\--
-        --// Off by default and never forced. The glow is a visible render effect,
-        --// so the user opts in themselves via Window:SetGlow(true) (or this flag).
         Glow = false,
 
-        --// Soft drop shadow behind the window (low-risk visual polish)
         Shadow = true,
         ShadowTransparency = 0.55,
         ShadowSize = 22,
         ShadowOffset = Vector2.new(0, 6),
         ShadowColor = "DarkColor",
 
-        --// Optional gradient overlay on the main window background
         Gradient = false,
-        GradientColorSequence = nil, -- defaults to Accent -> Background
+        GradientColorSequence = nil,
         GradientTransparency = NumberSequence.new({
             NumberSequenceKeypoint.new(0, 0.85),
             NumberSequenceKeypoint.new(1, 1),
         }),
         GradientRotation = 35,
 
-        --// Background video (medium-high risk: VideoFrame)
         BackgroundVideo = nil,
         BackgroundVideoTransparency = 0.15,
         BackgroundVideoLooped = true,
         BackgroundVideoPlaying = true,
         BackgroundVideoVolume = 0,
 
-        --// Fullscreen backdrop behind everything
         FullscreenBackground = false,
         FullscreenBackgroundColor = Color3.fromRGB(0, 0, 0),
         FullscreenBackgroundTransparency = 0.35,
@@ -510,14 +524,12 @@ local Templates = {
             Groupbox = false,
             Dropdown = false,
             KeyPicker = false,
-            --// The sub tab bar slide; on by default, it is a small ornament
             SubTabUnderline = true
         },
 
         TabTransitionTime = 0.22,
         TabSwipeOffset = 26,
         TabSwipeFrom = "bottom",
-        --// Main sidebar tab button styling (ported from devcomios)
         TabButtonsStyle = {
             Gap = 0,
             Padding = 0,
@@ -649,10 +661,8 @@ local Templates = {
         DragSelect = false,
         MaxVisibleDropdownItems = 8,
 
-        --// Built in "Select All" / "Deselect All" row, multi dropdowns only
         SelectAllButtons = false,
 
-        --// Opens the values in a large panel over the window
         Expandable = true,
         ExpandColumns = 2,
 
@@ -665,16 +675,13 @@ local Templates = {
     PriorityDropdown = {
         Values = {},
 
-        --// Initial priority order; defaults to the order of Values
         Default = {},
 
         MaxVisibleDropdownItems = 8,
         Searchable = true,
 
-        --// Adds a button that opens the list in a large panel over the window
         Expandable = true,
 
-        --// Optional per value display formatter
         FormatDisplayValue = nil,
 
         Callback = function() end,
@@ -727,7 +734,7 @@ local Templates = {
         Visible = true,
     },
 
-    --// Addons \\-
+    --// Addons \\--
     KeyPicker = {
         Text = "KeyPicker",
 
@@ -826,6 +833,42 @@ local function WaitForEvent(Event, Timeout, Condition)
     Bindable:Destroy()
 
     return Result
+end
+
+local FrameWork = {}
+local FrameWorkScheduled = false
+
+local function FlushFrameWork()
+    FrameWorkScheduled = false
+
+    if next(FrameWork) == nil then
+        return
+    end
+
+    local Queue = FrameWork
+    FrameWork = {}
+
+    for _, Callback in Queue do
+        local Success, Error = pcall(Callback)
+        if not Success then
+            warn("[Obsidian] frame work error: " .. tostring(Error))
+        end
+    end
+end
+
+function Library:NextFrame(Key: any, Callback: () -> ())
+    if typeof(Callback) ~= "function" then
+        return
+    end
+
+    FrameWork[Key] = Callback
+
+    if FrameWorkScheduled then
+        return
+    end
+
+    FrameWorkScheduled = true
+    RunService.Heartbeat:Once(FlushFrameWork)
 end
 
 local function IsMouseInput(Input: InputObject, IncludeM2: boolean?)
@@ -950,10 +993,10 @@ local function FuzzyScore(Text: string, Search: string): (boolean, number)
     end
 
     if SearchIdx <= SearchLen then
-        return false, 0 --// Not every Search character was found, in order
+        return false, 0
     end
 
-    Score -= (LastMatchIdx - SearchLen) * 0.05 --// Slightly favour tighter matches
+    Score -= (LastMatchIdx - SearchLen) * 0.05
     return true, Score
 end
 
@@ -987,7 +1030,6 @@ local function MatchesSearch(ElementInfo, Search: string, ForceMatch: boolean?):
         return true
     end
 
-    --// Optional: search inside Dropdown value lists, so e.g. searching a
     --// specific option name reveals the Dropdown that contains it \\--
     if typeof(ElementInfo.Values) == "table" then
         local Checked = 0
@@ -1035,7 +1077,6 @@ local function GetTeams()
     return TeamList
 end
 
---// Returns the scrolling sides currently on screen (Sub Tab aware)
 function Library:GetActiveSides(): { ScrollingFrame }
     local Tab = Library.ActiveTab
     if not Tab then
@@ -1067,10 +1108,8 @@ local function CheckDepbox(Box, Search, ForceVisible: boolean?)
             ElementInfo.Holder.Visible = false
             continue
         elseif ElementInfo.SubButton then
-            --// Check if any of the Buttons Name matches with Search
             local Visible = false
 
-            --// Check if Search matches Element's Name and if Element is Visible
             if MatchesSearch(ElementInfo, Search, ForceVisible) and ElementInfo.Visible then
                 Visible = true
             else
@@ -1089,7 +1128,6 @@ local function CheckDepbox(Box, Search, ForceVisible: boolean?)
             continue
         end
 
-        --// Check if Search matches Element's Name and if Element is Visible
         if ElementInfo.Text and MatchesSearch(ElementInfo, Search, ForceVisible) and ElementInfo.Visible then
             ElementInfo.Holder.Visible = true
             VisibleElements += 1
@@ -1131,7 +1169,6 @@ local function RestoreDepbox(Box)
     end
 end
 
---// Pop Out
 function SyncPopOutVisibility(Box: any)
     if not Box.PopOutFloat then
         return
@@ -1205,7 +1242,6 @@ local function GetPopOutBodyMaxHeight(Box: any, Reserved: number): number
     return math.max(0, Available / Library.DPIScale - Reserved)
 end
 
---// Search
 local function ApplySearchToTab(Tab, Search)
     if not Tab then
         return
@@ -1220,7 +1256,6 @@ local function ApplySearchToTab(Tab, Search)
             continue
         end
 
-        --// Optional: matching the Groupbox's own name/description reveals every element inside it, without needing each one to match too
         local GroupboxMatches = TabMatches or (TryFuzzyMatch(Groupbox.Name, Search) or TryFuzzyMatch(Groupbox.Description, Search))
         local VisibleElements = 0
 
@@ -1229,7 +1264,6 @@ local function ApplySearchToTab(Tab, Search)
                 ElementInfo.Holder.Visible = GroupboxMatches and ElementInfo.Visible ~= false
                 continue
             elseif ElementInfo.SubButton then
-                --// Check if any of the Buttons Name matches with Search
                 local Visible = false
                 if MatchesSearch(ElementInfo, Search, GroupboxMatches) and ElementInfo.Visible then
                     Visible = true
@@ -1251,7 +1285,6 @@ local function ApplySearchToTab(Tab, Search)
                 continue
             end
 
-            --// Check if Search matches Element's Name and if Element is Visible
             if ElementInfo.Text and MatchesSearch(ElementInfo, Search, GroupboxMatches) and ElementInfo.Visible then
                 ElementInfo.Holder.Visible = true
                 VisibleElements += 1
@@ -1268,7 +1301,6 @@ local function ApplySearchToTab(Tab, Search)
             VisibleElements += CheckDepbox(Depbox, Search, GroupboxMatches)
         end
 
-        --// Update Groupbox Size and Visibility if found any element
         if VisibleElements > 0 then
             Groupbox:Resize()
             HasVisible = true
@@ -1284,7 +1316,6 @@ local function ApplySearchToTab(Tab, Search)
         for _, SubTab in Tabbox.Tabs do
             VisibleElements[SubTab] = 0
 
-            --// Optional: matching a Tabbox sub-tab's own name reveals every element inside it, without needing each one to match too
             local SubTabMatches = TabMatches or TryFuzzyMatch(SubTab.Name, Search)
 
             for _, ElementInfo in SubTab.Elements do
@@ -1292,7 +1323,6 @@ local function ApplySearchToTab(Tab, Search)
                     ElementInfo.Holder.Visible = SubTabMatches and ElementInfo.Visible ~= false
                     continue
                 elseif ElementInfo.SubButton then
-                    --// Check if any of the Buttons Name matches with Search
                     local Visible = false
                     if MatchesSearch(ElementInfo, Search, SubTabMatches) and ElementInfo.Visible then
                         Visible = true
@@ -1314,7 +1344,6 @@ local function ApplySearchToTab(Tab, Search)
                     continue
                 end
 
-                --// Check if Search matches Element's Name and if Element is Visible
                 if ElementInfo.Text and MatchesSearch(ElementInfo, Search, SubTabMatches) and ElementInfo.Visible then
                     ElementInfo.Holder.Visible = true
                     VisibleElements[SubTab] += 1
@@ -1346,19 +1375,16 @@ local function ApplySearchToTab(Tab, Search)
             end
         end
 
-        --// Update Tabbox Visibility if any visible
         Tabbox.BoxHolder.Visible = VisibleTabs > 0
         SyncPopOutVisibility(Tabbox)
     end
 
-    --// Recurse into Sub Tabs (they hold their own Groupboxes/Tabboxes)
     if Tab.SubTabs then
         local VisibleSubTabs = {}
 
         for _, SubTab in Tab.SubTabs do
             local SubVisible
             if TryFuzzyMatch(SubTab.Name, Search) then
-                --// The Sub Tab itself is the hit, so show all of its contents
                 ResetTab(SubTab)
                 SubVisible = true
             else
@@ -1372,7 +1398,6 @@ local function ApplySearchToTab(Tab, Search)
             end
         end
 
-        --// Move off a Sub Tab that has nothing to show
         local Active = Tab.ActiveSubTab
         if Active and VisibleSubTabs[Active] == false then
             for SubTab, SubVisible in VisibleSubTabs do
@@ -1469,6 +1494,8 @@ function Library:UpdateSearch(SearchText)
     for _, Tab in ipairs(TabsToReset) do
         ResetTab(Tab)
     end
+
+    Library.WindowFadeDirty = true
 
     local Search = NormalizeSearch(SearchText:lower())
     if Trim(Search) == "" then
@@ -1610,17 +1637,24 @@ type IconModule = {
 
 local FetchIcons = false
 local Icons: IconModule | nil = nil
+local IconCache = {}
 
 function Library:GetIcon(IconName: string)
     if not FetchIcons or not Icons then
         return
     end
 
+    local CachedIcon = IconCache[IconName]
+    if CachedIcon ~= nil then
+        return CachedIcon
+    end
+
     local Success, Icon = pcall(Icons.GetAsset, IconName)
-    if not Success then
+    if not Success or Icon == nil then
         return
     end
 
+    IconCache[IconName] = Icon
     return Icon
 end
 
@@ -1753,7 +1787,7 @@ local function New(ClassName: string, Properties: { [string]: any }): any
     return InstanceGG
 end
 
---// Main Instances \\-
+--// Main Instances \\--
 local function SafeParentUI(Instance: Instance, Parent: Instance | () -> Instance)
     local success, _error = pcall(function()
         if not Parent then
@@ -1830,7 +1864,6 @@ local ModalElement = New("TextButton", {
     Parent = ScreenGui,
 })
 
---// Floats and Overlays
 local Floats = New("Frame", {
     BackgroundTransparency = 1,
     Size = UDim2.fromScale(1, 1),
@@ -2007,7 +2040,6 @@ function Library:RefreshBackgroundTargets()
     end
 end
 
---// Cursor
 local Cursor, CursorCustomImage
 do
     Cursor = New("Frame", {
@@ -2100,6 +2132,17 @@ function Library:SetIconModule(module: IconModule)
     FetchIcons = true
     Icons = module
 
+    local Env = getgenv()
+    local Cached = Env and Env.__ObsidianIconResolveCache
+    if Cached and Cached.Module == module and typeof(Cached.Cache) == "table" then
+        IconCache = Cached.Cache
+    else
+        IconCache = {}
+        if Env then
+            Env.__ObsidianIconResolveCache = { Module = module, Cache = IconCache }
+        end
+    end
+
     CheckIcon = Library:GetIcon("check")
     ArrowIcon = Library:GetIcon("chevron-up")
     ResizeIcon = Library:GetIcon("move-diagonal-2")
@@ -2138,7 +2181,18 @@ local OnlineFetchIcons, OnlineIcons = pcall(function()
             end
         end)
     end
-    return (loadstring(Content) :: () -> IconModule)()
+    local Env = getgenv()
+    local Cached = Env and Env.__ObsidianIconModuleCache
+    if Cached and Cached.Source == Content and Cached.Module then
+        return Cached.Module
+    end
+
+    local Module = (loadstring(Content) :: () -> IconModule)()
+    if Env then
+        Env.__ObsidianIconModuleCache = { Source = Content, Module = Module }
+    end
+
+    return Module
 end)
 if OnlineFetchIcons and OnlineIcons then
     Library:SetIconModule(OnlineIcons)
@@ -2195,15 +2249,181 @@ function Library:GetKeyString(KeyCode: Enum.KeyCode)
     return KeyCode.Name
 end
 
+local TextBoundsEnv = getgenv()
+local TextBoundsCache = TextBoundsEnv and TextBoundsEnv.__ObsidianTextBoundsCache or {}
+if TextBoundsEnv then
+    TextBoundsEnv.__ObsidianTextBoundsCache = TextBoundsCache
+end
+
+local TextBoundsCacheCount = 0
+for _ in TextBoundsCache do
+    TextBoundsCacheCount += 1
+end
+
+local textBoundsCacheLimit = 512
+local textBoundsCachePath = "Obsidian/textbounds.cache"
+local TextBoundsCacheDirty = false
+local TextBoundsCacheSaveScheduled = false
+
+local function HexEncode(Value: string): string
+    return string.gsub(Value, ".", function(Char)
+        return string.format("%02x", string.byte(Char))
+    end)
+end
+
+local function HexDecode(Value: string): string?
+    if #Value % 2 ~= 0 then
+        return nil
+    end
+
+    local Ok, Result = pcall(function()
+        return string.gsub(Value, "..", function(Pair)
+            local Byte = tonumber(Pair, 16)
+            if Byte == nil then
+                error("invalid hex", 0)
+            end
+            return string.char(Byte)
+        end)
+    end)
+
+    return Ok and Result or nil
+end
+
+local function SaveTextBoundsCache()
+    TextBoundsCacheSaveScheduled = false
+
+    if not TextBoundsCacheDirty or not writefile then
+        return
+    end
+
+    TextBoundsCacheDirty = false
+
+    local Lines = {}
+    for _, Entry in TextBoundsCache do
+        if typeof(Entry) == "table" and Entry.Text ~= nil and Entry.FontKey ~= nil then
+            Lines[#Lines + 1] = string.format(
+                "%s\t%s\t%s\t%s\t%s\t%s",
+                HexEncode(Entry.Text),
+                HexEncode(Entry.FontKey),
+                tostring(Entry.Size),
+                tostring(Entry.Width),
+                tostring(Entry[1]),
+                tostring(Entry[2])
+            )
+        end
+    end
+
+    pcall(function()
+        if makefolder and isfolder and not isfolder("Obsidian") then
+            makefolder("Obsidian")
+        end
+        writefile(textBoundsCachePath, table.concat(Lines, "\n"))
+    end)
+end
+
+local function ScheduleTextBoundsSave()
+    TextBoundsCacheDirty = true
+
+    if TextBoundsCacheSaveScheduled or not writefile then
+        return
+    end
+
+    TextBoundsCacheSaveScheduled = true
+    task.delay(1.5, SaveTextBoundsCache)
+end
+
+local function LoadTextBoundsCache()
+    if not isfile or not readfile or not isfile(textBoundsCachePath) then
+        return
+    end
+
+    local Success, Content = pcall(readfile, textBoundsCachePath)
+    if not Success or typeof(Content) ~= "string" or Content == "" then
+        return
+    end
+
+    for Line in string.gmatch(Content, "[^\r\n]+") do
+        if TextBoundsCacheCount >= textBoundsCacheLimit then
+            break
+        end
+
+        local RawText, RawFont, RawSize, RawWidth, RawX, RawY =
+            string.match(Line, "^([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)$")
+
+        if RawText and RawFont then
+            local DecodedText = HexDecode(RawText)
+            local DecodedFont = HexDecode(RawFont)
+
+            if DecodedText ~= nil and DecodedFont ~= nil then
+                local WidthNumber = tonumber(RawWidth)
+                local XNumber = tonumber(RawX)
+                local YNumber = tonumber(RawY)
+
+                if WidthNumber and XNumber and YNumber then
+                    local Key = string.format("%s\0%s\0%.1f\0%s", DecodedFont, RawSize, WidthNumber, DecodedText)
+
+                    if not TextBoundsCache[Key] then
+                        TextBoundsCache[Key] = {
+                            XNumber,
+                            YNumber,
+                            Text = DecodedText,
+                            FontKey = DecodedFont,
+                            Size = RawSize,
+                            Width = RawWidth,
+                        }
+                        TextBoundsCacheCount += 1
+                    end
+                end
+            end
+        end
+    end
+end
+
+LoadTextBoundsCache()
+
 function Library:GetTextBounds(Text: string, Font: Font, Size: number, Width: number?): (number, number)
+    Text = tostring(Text or "")
+    Width = Width or workspace.CurrentCamera.ViewportSize.X - 32
+
+    local FontKey = if typeof(Font) == "Font"
+        then string.format("%s-%s", tostring(Font.Family), tostring(Font.Weight))
+        else tostring(Font)
+
+    local Key = string.format("%s\0%s\0%.1f\0%s", FontKey, tostring(Size), Width, Text)
+    local Cached = TextBoundsCache[Key]
+
+    if Cached then
+        return Cached[1], Cached[2]
+    end
+
     local Params = Instance.new("GetTextBoundsParams")
     Params.Text = Text
     Params.RichText = true
     Params.Font = Font
     Params.Size = Size
-    Params.Width = Width or workspace.CurrentCamera.ViewportSize.X - 32
+    Params.Width = Width
 
-    local Bounds = TextService:GetTextBoundsAsync(Params)
+    local Success, Bounds = pcall(TextService.GetTextBoundsAsync, TextService, Params)
+    if not Success or not Bounds then
+        return 0, 0
+    end
+
+    if TextBoundsCacheCount >= textBoundsCacheLimit then
+        table.clear(TextBoundsCache)
+        TextBoundsCacheCount = 0
+    end
+
+    TextBoundsCache[Key] = {
+        Bounds.X,
+        Bounds.Y,
+        Text = Text,
+        FontKey = FontKey,
+        Size = tostring(Size),
+        Width = tostring(Width),
+    }
+    TextBoundsCacheCount += 1
+    ScheduleTextBoundsSave()
+
     return Bounds.X, Bounds.Y
 end
 
@@ -2381,7 +2601,7 @@ local function GetSnapGuideOffset(Name: string, SnappedValue: number, ElemDimens
         return SnappedValue + ElemDimension / 2
     end
 
-    return SnappedValue -- LeftEdge / TopEdge
+    return SnappedValue
 end
 
 function Library:MakeDraggable(
@@ -2564,6 +2784,14 @@ function Library:MakeResizable(UI: GuiObject, DragFrame: GuiObject, Callback: ()
     local InputBegan
     local InputChanged
 
+    local function FlushLayout()
+        if not Callback then
+            return
+        end
+
+        Library:SafeCallback(Callback)
+    end
+
     InputBegan = DragFrame.InputBegan:Connect(function(Input: InputObject)
         if not IsClickInput(Input) then
             return
@@ -2572,6 +2800,7 @@ function Library:MakeResizable(UI: GuiObject, DragFrame: GuiObject, Callback: ()
         StartPos = Input.Position
         FrameSize = UI.Size
         Dragging = true
+        Library.Resizing = true
 
         Changed = Input.Changed:Connect(function()
             if Input.UserInputState ~= Enum.UserInputState.End then
@@ -2579,16 +2808,22 @@ function Library:MakeResizable(UI: GuiObject, DragFrame: GuiObject, Callback: ()
             end
 
             Dragging = false
+            Library.Resizing = false
+
             if Changed and Changed.Connected then
                 Changed:Disconnect()
                 Changed = nil
             end
+
+            Library:NextFrame(UI, FlushLayout)
         end)
     end)
 
     InputChanged = UserInputService.InputChanged:Connect(function(Input: InputObject)
         if not UI.Visible or not (ScreenGui and ScreenGui.Parent) then
             Dragging = false
+            Library.Resizing = false
+
             if Changed and Changed.Connected then
                 Changed:Disconnect()
                 Changed = nil
@@ -2605,9 +2840,8 @@ function Library:MakeResizable(UI: GuiObject, DragFrame: GuiObject, Callback: ()
                 FrameSize.Y.Scale,
                 math.clamp(FrameSize.Y.Offset + Delta.Y, Library.MinSize.Y, math.huge)
             )
-            if Callback then
-                Library:SafeCallback(Callback)
-            end
+
+            Library:NextFrame(UI, FlushLayout)
         end
     end)
 
@@ -2695,60 +2929,41 @@ end
 --// Animations \\--
 local TransparencyCache = {}
 local ActiveTabTweens = setmetatable({}, { __mode = "k" })
-local SUBTAB_BAR_HEIGHT = 32
-local SUBTAB_IDLE_TRANSPARENCY = 0.4
-local SUBTAB_ICON_SIZE = 16
-local SUBTAB_SLIDE_TWEEN = TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
---// Fraction of the chip the underline spans, and its gap above the chip's bottom edge
-local SUBTAB_UNDERLINE_WIDTH = 0.66
-local SUBTAB_UNDERLINE_GAP = 3
---// Transparency per shadow layer, nearest the chip first
-local SUBTAB_SHADOW_TRANSPARENCY = { 0.55, 0.75 }
---// Hover squashes the chip slightly; the button itself keeps its size so the row
---// never reflows, and the underline stays put
-local SUBTAB_HOVER_SCALE = 0.94
-local SUBTAB_HOVER_TWEEN = TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
---// Left inset of a sub tab row nested in the sidebar, lining it up under the tab label
-local SUBTAB_SIDEBAR_INDENT = 30
---// Reserved for the row's icon, kept even when it has none so labels stay aligned
-local SUBTAB_SIDEBAR_ICON_COLUMN = 20
+local subtabBarHeight = 32
+local subtabIdleTransparency = 0.4
+local subtabIconSize = 16
+local subtabSlideTween = TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local subtabUnderlineWidth = 0.66
+local subtabUnderlineGap = 3
+local subtabShadowTransparency = { 0.55, 0.75 }
+local subtabHoverScale = 0.94
+local subtabHoverTween = TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local subtabSidebarIndent = 30
+local subtabSidebarIconColumn = 20
 
---// Expanded dropdown panel open and close
-local DROPDOWN_EXPAND_TWEEN = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local dropdownExpandTween = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
---// Toggle switch. The off track ramps between #505050 and #8A8A8A over a white
---// FontColor; the gradient multiplies, so these are those greys as factors.
-local SWITCH_WIDTH = 38
-local SWITCH_TRACK_HEIGHT = 20
-local SWITCH_HEIGHT = 20
-local SWITCH_OFF_GRADIENT_FROM = Color3.fromRGB(80, 80, 80)
-local SWITCH_OFF_GRADIENT_TO = Color3.fromRGB(138, 138, 138)
---// On keeps a gentler ramp so the track still has some depth
-local SWITCH_ON_GRADIENT_FROM = Color3.fromRGB(205, 205, 205)
-local SWITCH_ON_GRADIENT_TO = Color3.new(1, 1, 1)
-local SWITCH_BALL_TWEEN = TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+local switchWidth = 38
+local switchTrackHeight = 20
+local switchHeight = 20
+local switchOffGradientFrom = Color3.fromRGB(80, 80, 80)
+local switchOffGradientTo = Color3.fromRGB(138, 138, 138)
+local switchOnGradientFrom = Color3.fromRGB(205, 205, 205)
+local switchOnGradientTo = Color3.new(1, 1, 1)
+local switchBallTween = TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 
---// Slider ball: grows when hovered or dragged, on a smooth in-out curve. It is
---// wider than the bar in both states, so it sits proud of the track.
-local SLIDER_BAR_HEIGHT = 16
-local SLIDER_BALL_SIZE = 18
-local SLIDER_BALL_SIZE_ACTIVE = 24
-local SLIDER_BALL_TWEEN = TweenInfo.new(0.16, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
---// Room above and below the bar for the ball to overflow into
-local SLIDER_BALL_MARGIN = math.ceil((SLIDER_BALL_SIZE_ACTIVE - SLIDER_BAR_HEIGHT) / 2)
---// The track ramps the opposite way to the switch: lighter at the left, darker
---// to the right, so the filled part always reads brighter than what follows it
-local SLIDER_TRACK_GRADIENT_FROM = Color3.fromRGB(138, 138, 138)
-local SLIDER_TRACK_GRADIENT_TO = Color3.fromRGB(64, 64, 64)
+local sliderBarHeight = 16
+local sliderBallSize = 18
+local sliderBallSizeActive = 24
+local sliderBallTween = TweenInfo.new(0.16, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+local sliderBallMargin = math.ceil((sliderBallSizeActive - sliderBarHeight) / 2)
+local sliderTrackGradientFrom = Color3.fromRGB(138, 138, 138)
+local sliderTrackGradientTo = Color3.fromRGB(64, 64, 64)
 
---// Sub tab content always swipes from the bottom, independent of Library.TabSwipeFrom
-local SUB_TAB_SWIPE_FROM = "bottom"
+local subTabSwipeFrom = "bottom"
 
---// Left padding of the search box text, leaving room for the icon
-local SEARCHBOX_TEXT_INSET = 38
+local searchboxTextInset = 38
 
---// SwipeFrom overrides Library.TabSwipeFrom for this canvas; sub tabs pass their
---// own value so the window-level setting only applies to normal tabs
 function Library:PlayTabAnimation(TabCanvas: CanvasGroup, Showing: boolean, OnComplete: (() -> ())?, SwipeFrom: string?)
     if not TabCanvas then
         if OnComplete then
@@ -2790,7 +3005,7 @@ function Library:PlayTabAnimation(TabCanvas: CanvasGroup, Showing: boolean, OnCo
             StartPosition = UDim2.fromOffset(0, -Offset)
         elseif SwipeFrom == "right" then
             StartPosition = UDim2.fromOffset(Offset, 0)
-        else -- bottom (Default)
+        else
             StartPosition = UDim2.fromOffset(0, Offset)
         end
 
@@ -2878,7 +3093,6 @@ function Library:MakeBoxPopOut(Box: any, Options: {
     local DragChanged: RBXScriptConnection?
     local DragDidMove = false
 
-    --// UI Handler
     local function RaiseFloat()
         if not Float or not Floats then
             return
@@ -3103,7 +3317,6 @@ function Library:MakeBoxPopOut(Box: any, Options: {
         Box:SetPoppedOut(not Box.PoppedOut)
     end
 
-    --// Drag Handler
     local function StopDrag()
         if DragState == "Idle" then
             return
@@ -3833,8 +4046,6 @@ function Library:AddWatermark(Segments: { any }?)
 
         local UseAccent = Data.Accent == true
 
-        -- Player card: a rounded avatar bust rendered ahead of the label.
-        -- Triggered by Data.Player (Player instance / UserId / username) or Data.PlayerCard = true.
         local PlayerUserId, PlayerObject
         if Data.Player ~= nil or Data.PlayerCard == true then
             local Value = Data.Player
@@ -3867,8 +4078,6 @@ function Library:AddWatermark(Segments: { any }?)
                 Parent = Frame,
             })
 
-            -- Follow the UI radius like other pills: fully round while radius > 0,
-            -- square when it is dialled down to 0.
             table.insert(
                 Library.PillCorners,
                 New("UICorner", {
@@ -3883,9 +4092,6 @@ function Library:AddWatermark(Segments: { any }?)
                 Parent = Avatar,
             })
 
-            -- Default the label to the player's name when no explicit text is given.
-            -- Data.NameType selects which name: "Username"/"Name" uses the account
-            -- name, anything else (default) uses the display name.
             if Data.Text == nil and PlayerObject then
                 local UseUsername = typeof(Data.NameType) == "string"
                     and (string.lower(Data.NameType) == "username" or string.lower(Data.NameType) == "name")
@@ -3949,7 +4155,6 @@ function Library:AddWatermark(Segments: { any }?)
         end
         table.clear(Watermark.Cells)
 
-        -- clear stray dividers left behind
         for _, Child in Holder:GetChildren() do
             if Child:IsA("Frame") and Child.Size == UDim2.fromOffset(1, 14) then
                 Child:Destroy()
@@ -3997,7 +4202,6 @@ function Library:AddWatermark(Segments: { any }?)
     Watermark:SetSegments(Segments or {})
     PositionDraggable(Holder, Holder.Position)
 
-    -- Auto-refresh any function-valued segments every Watermark.RefreshRate seconds.
     Watermark.RefreshRate = 1
     local Accumulator = 0
     table.insert(
@@ -4016,6 +4220,120 @@ function Library:AddWatermark(Segments: { any }?)
     )
 
     return Watermark
+end
+
+function Library:AddStatsWatermark(Options)
+    Options = typeof(Options) == "table" and Options or {}
+
+    local ShowFPS = Options.FPS ~= false
+    local ShowPing = Options.Ping ~= false
+    local ShowMemory = Options.Memory == true
+
+    local Segments = {}
+
+    if ShowFPS then
+        Segments[#Segments + 1] = {
+            Text = function()
+                return string.format("%d FPS", math.floor(Library.Performance.FPS + 0.5))
+            end,
+            Accent = true,
+        }
+    end
+
+    if ShowPing then
+        Segments[#Segments + 1] = {
+            Text = function()
+                return string.format("%d ms", math.floor(Library.Performance.Ping + 0.5))
+            end,
+        }
+    end
+
+    if ShowMemory then
+        Segments[#Segments + 1] = {
+            Text = function()
+                return string.format("%d MB", math.floor(Library.Performance.Memory + 0.5))
+            end,
+        }
+    end
+
+    local Watermark = Library:AddWatermark(Segments)
+
+    local Frames, Elapsed = 0, 0
+
+    table.insert(
+        Watermark.Connections,
+        RunService.Heartbeat:Connect(function(DeltaTime)
+            Frames += 1
+            Elapsed += DeltaTime
+
+            if Elapsed < 0.5 then
+                return
+            end
+
+            Library.Performance.FPS = Frames / Elapsed
+            Frames, Elapsed = 0, 0
+
+            local Success, Ping = pcall(function()
+                return Stats.Network.ServerStatsItem["Data Ping"]:GetValue()
+            end)
+            Library.Performance.Ping = Success and Ping or 0
+
+            local MemoryOk, Memory = pcall(function()
+                return Stats:GetTotalMemoryUsageMb()
+            end)
+            Library.Performance.Memory = MemoryOk and Memory or 0
+        end)
+    )
+
+    return Watermark
+end
+
+function Library:SetPerformanceMode(Enabled: boolean?)
+    Enabled = Enabled == true
+
+    if Enabled == Library.LowPower then
+        return
+    end
+
+    Library.LowPower = Enabled
+
+    if Enabled then
+        Library.AnimationsBackup = table.clone(Library.Animations)
+
+        if Library.Window then
+            Library.GlowBackup = Library.Window.GlowEnabled == true
+            Library.ShadowBackup = Library.Window.ShadowEnabled == true
+        end
+
+        Library.Animations = {
+            ToggleWindow = true,
+            TabSwitch = true,
+            Groupbox = false,
+            Dropdown = false,
+            KeyPicker = false,
+            ButtonClick = false,
+            SubTabUnderline = false,
+            SidebarSubTabs = false,
+        }
+
+        if Library.Window then
+            Library.Window:SetShadow(false)
+            Library.Window:SetGlow(false)
+        end
+    else
+        Library.Animations = Library.AnimationsBackup or Library.Animations
+        Library.AnimationsBackup = nil
+
+        if Library.Window then
+            Library.Window:SetShadow(Library.ShadowBackup == true)
+            Library.Window:SetGlow(Library.GlowBackup == true)
+        end
+
+        Library.ShadowBackup = nil
+        Library.GlowBackup = nil
+    end
+
+    return Library.LowPower
 end
 
 --// Watermark - Backwards Compatibility \\--
@@ -4042,7 +4360,7 @@ function Library:AddContextMenu(
     List: number?,
     ActiveCallback: (Active: boolean) -> ()?,
     IgnoreCornerRadius: boolean?,
-    SpecificCornersOnly: ("top" | "bottom" | "no_left" | "no_top_left")?, -- stupid way of doing this
+    SpecificCornersOnly: ("top" | "bottom" | "no_left" | "no_top_left")?,
     AnimationType: ("Dropdown" | "KeyPicker" | "none")?
 )
     local Menu
@@ -4182,10 +4500,6 @@ function Library:AddContextMenu(
         Menu.Parent = nil
         Menu.Parent = TargetParent
 
-        --// Menu.Position is relative to TargetParent, but Holder.AbsolutePosition
-        --// is screen-absolute. Subtract the parent's own AbsolutePosition so the
-        --// menu lands under the holder even when the parent is inset-shifted
-        --// (e.g. the Overlay sits at a negative Y from the GUI inset).
         local ParentAbs = TargetParent.AbsolutePosition
         if typeof(Offset) == "function" then
             Menu.Position = UDim2.fromOffset(
@@ -4428,8 +4742,6 @@ local TooltipStroke = New("UIStroke", {
     Color = "OutlineColor",
     Parent = TooltipLabel,
 })
---// Drives the pop animation. Kept out of Library.Scales on purpose so the DPI
---// scaling pass doesn't overwrite the pop each time it runs.
 local TooltipPopScale = New("UIScale", {
     Scale = 1,
     Parent = TooltipLabel,
@@ -4457,12 +4769,9 @@ TooltipLabel:GetPropertyChangedSignal("AbsolutePosition"):Connect(function()
 end)
 
 --// Smooth pop animation \\--
---// A soft ease-out fade + subtle scale-up on show, and a quick fade + settle on
---// hide. A generation id makes the async hide safe when show/hide interleave as
---// the pointer moves between elements.
-local TOOLTIP_SHOW_TWEEN = TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-local TOOLTIP_HIDE_TWEEN = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local TOOLTIP_START_SCALE = 0.85
+local tooltipShowTween = TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local tooltipHideTween = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local tooltipStartScale = 0.85
 
 local TooltipAnimId = 0
 local TooltipTweens = {}
@@ -4478,17 +4787,15 @@ local function ShowTooltip()
     TooltipAnimId += 1
     StopTooltipTweens()
 
-    --// Start from a slightly small, fully transparent state every time so the
-    --// pop replays even when hopping straight from one element to the next
-    TooltipPopScale.Scale = TOOLTIP_START_SCALE
+    TooltipPopScale.Scale = tooltipStartScale
     TooltipLabel.BackgroundTransparency = 1
     TooltipLabel.TextTransparency = 1
     TooltipStroke.Transparency = 1
     TooltipLabel.Visible = true
 
-    local Scale = TweenService:Create(TooltipPopScale, TOOLTIP_SHOW_TWEEN, { Scale = 1 })
-    local Body = TweenService:Create(TooltipLabel, TOOLTIP_SHOW_TWEEN, { BackgroundTransparency = 0, TextTransparency = 0 })
-    local Stroke = TweenService:Create(TooltipStroke, TOOLTIP_SHOW_TWEEN, { Transparency = 0 })
+    local Scale = TweenService:Create(TooltipPopScale, tooltipShowTween, { Scale = 1 })
+    local Body = TweenService:Create(TooltipLabel, tooltipShowTween, { BackgroundTransparency = 0, TextTransparency = 0 })
+    local Stroke = TweenService:Create(TooltipStroke, tooltipShowTween, { Transparency = 0 })
 
     TooltipTweens = { Scale, Body, Stroke }
     Scale:Play()
@@ -4505,14 +4812,12 @@ local function HideTooltip()
         return
     end
 
-    local Scale = TweenService:Create(TooltipPopScale, TOOLTIP_HIDE_TWEEN, { Scale = TOOLTIP_START_SCALE })
-    local Body = TweenService:Create(TooltipLabel, TOOLTIP_HIDE_TWEEN, { BackgroundTransparency = 1, TextTransparency = 1 })
-    local Stroke = TweenService:Create(TooltipStroke, TOOLTIP_HIDE_TWEEN, { Transparency = 1 })
+    local Scale = TweenService:Create(TooltipPopScale, tooltipHideTween, { Scale = tooltipStartScale })
+    local Body = TweenService:Create(TooltipLabel, tooltipHideTween, { BackgroundTransparency = 1, TextTransparency = 1 })
+    local Stroke = TweenService:Create(TooltipStroke, tooltipHideTween, { Transparency = 1 })
 
     TooltipTweens = { Scale, Body, Stroke }
     Body.Completed:Connect(function(State)
-        --// A newer show/hide bumped the id (or cancelled this tween), so leave
-        --// the shared label to whoever owns it now
         if State ~= Enum.PlaybackState.Completed or AnimId ~= TooltipAnimId then
             return
         end
@@ -4539,8 +4844,6 @@ function Library:AddTooltip(InfoStr: string, DisabledInfoStr: string, HoverInsta
             or (CurrentMenu and Library:MouseIsOverFrame(CurrentMenu.Menu, Mouse))
             or (TooltipTable.Disabled and typeof(DisabledInfoStr) ~= "string")
             or (not TooltipTable.Disabled and typeof(InfoStr) ~= "string")
-            --// Sidebar tab hints only earn their keep when the label is hidden,
-            --// i.e. while the sidebar is compact
             or (TooltipTable.Variant == "Sidebar" and not Library.SidebarCompacted)
         then
             return
@@ -4642,9 +4945,9 @@ do
             Connections = {},
 
             Text = Info.Text,
-            Value = Info.Default, -- Key
-            Modifiers = Info.DefaultModifiers, -- Modifiers
-            DisplayValue = Info.Default, -- Picker Text
+            Value = Info.Default,
+            Modifiers = Info.DefaultModifiers,
+            DisplayValue = Info.Default,
 
             Blacklisted = Info.Blacklisted,
             BlacklistedModifiers = Info.BlacklistedModifiers,
@@ -4682,7 +4985,6 @@ do
         local Picking = false
         local IsForButton = ParentObj.Type == "Button" or ParentObj.Type == "SubButton"
 
-        -- Special Keys
         local SpecialKeys = {
             ["MB1"] = Enum.UserInputType.MouseButton1,
             ["MB2"] = Enum.UserInputType.MouseButton2,
@@ -4695,7 +4997,6 @@ do
             [Enum.UserInputType.MouseButton3] = "MB3",
         }
 
-        -- Modifiers
         local Modifiers = {
             ["LAlt"] = Enum.KeyCode.LeftAlt,
             ["RAlt"] = Enum.KeyCode.RightAlt,
@@ -5002,7 +5303,7 @@ do
                 Checkbox.Visible = not Normal
             end
 
-            KeyPicker.DoClick = function(...) end --// make luau lsp shut up
+            KeyPicker.DoClick = function(...) end
             Holder.MouseButton1Click:Connect(function()
                 if KeybindsToggle.Normal then
                     return
@@ -5456,7 +5757,6 @@ do
                 Picker.Size = IsForButton and UDim2.new(0, 29, 1, 0) or UDim2.fromOffset(29, 18)
             end
 
-            -- Wait for any input --
             local ActiveModifiers = {}
             local CurrentInput = nil
 
@@ -5500,7 +5800,6 @@ do
                 return true
             end
 
-            -- Wait for the first valid InputBegan --
             while true do
                 local InputObj = UserInputService.InputBegan:Wait()
                 if UserInputService:GetFocusedTextBox() ~= nil then
@@ -5514,13 +5813,11 @@ do
                 end
             end
 
-            -- If it's a modifier key, we wait for either its release or another input --
             while IsModifierInput(CurrentInput) do
                 if CurrentInput.KeyCode == Enum.KeyCode.Escape then
                     break
                 end
 
-                -- Display the current state including the current modifier key --
                 local ModName = ModifiersInput[CurrentInput.KeyCode]
                 if ModName then
                     local text = if #ActiveModifiers > 0 then table.concat(ActiveModifiers, " + ") .. " + " .. ModName .. " + ..." else ModName .. " + ..."
@@ -5561,9 +5858,8 @@ do
                 end
 
                 if Released then
-                    break -- Use modifier key as bind
+                    break
                 elseif NextInput then
-                    -- Add another modifier or continue to normal key
                     local OldModName = ModifiersInput[CurrentInput.KeyCode]
                     if OldModName and not table.find(ActiveModifiers, OldModName) then
                         ActiveModifiers[#ActiveModifiers + 1] = OldModName
@@ -5924,7 +6220,6 @@ do
             Parent = ColorHolder,
         })
 
-        --// Sat Map
         local SatVipMap = New("ImageButton", {
             BackgroundColor3 = ColorPicker.Value,
             Image = CustomImageManager.GetAsset("SaturationMap"),
@@ -5947,7 +6242,6 @@ do
             Parent = SatVibCursor,
         })
 
-        --// Hue
         local HueSelector = New("TextButton", {
             Size = UDim2.fromOffset(16, 200),
             Text = "",
@@ -5969,7 +6263,6 @@ do
             Parent = HueSelector,
         })
 
-        --// Alpha
         local TransparencySelector, TransparencyColor, TransparencyCursor
         if Info.Transparency then
             TransparencySelector = New("ImageButton", {
@@ -6233,7 +6526,7 @@ do
                 Library.CopiedColor = { ColorPicker.Value, ColorPicker.Transparency }
             end)
 
-            ColorPicker.SetValueRGB = function(...) end --// make luau lsp shut up
+            ColorPicker.SetValueRGB = function(...) end
             CreateButton("Paste color", function()
                 if not Library.CopiedColor then
                     return
@@ -6606,12 +6899,7 @@ do
     end
 end
 
---// Player card: an avatar thumbnail paired with a title and description lines.
---// The full card spans a tab, above its columns; the compact card is an avatar
---// box for a groupbox, with no title or description of its own.
---// The full card spans a tab, above its columns; the compact card is a groupbox
---// element - a header row whose avatar collapses away when the header is clicked.
-local PLAYER_THUMBNAIL_TYPES = {
+local playerThumbnailTypes = {
     headshot = "AvatarHeadShot",
     head = "AvatarHeadShot",
     bust = "AvatarBust",
@@ -6620,12 +6908,10 @@ local PLAYER_THUMBNAIL_TYPES = {
     full = "AvatarThumbnail",
 }
 
-local PLAYER_CARD_LINE_HEIGHT = 15
-local PLAYER_CARD_LINE_PADDING = 2
-local PLAYER_CARD_DIVIDER_HEIGHT = 7
+local playerCardLineHeight = 15
+local playerCardLinePadding = 2
+local playerCardDividerHeight = 7
 
---// A description entry is a divider when it is a run of dashes ("---") or a
---// table saying so ({ Divider = true }); anything else is a line of text
 local function IsDescriptionDivider(Entry: any): boolean
     if typeof(Entry) == "table" then
         return Entry.Divider == true or Entry.Type == "Divider"
@@ -6683,17 +6969,13 @@ local function ResolvePlayerName(Player: any, UserId: number): string
 end
 
 local function GetPlayerThumbnail(UserId: number, ThumbnailType: string?, Compact: boolean): string
-    --// Compact shows more of the character; full-body thumbnails do not load on
-    --// every client, so the reliable bust is the default there
-    local Type = PLAYER_THUMBNAIL_TYPES[string.lower(ThumbnailType or "")]
+    local Type = playerThumbnailTypes[string.lower(ThumbnailType or "")]
         or (Compact and "AvatarBust" or "AvatarHeadShot")
     local Size = Type == "AvatarThumbnail" and 420 or 150
 
     return string.format("rbxthumb://type=%s&id=%s&w=%d&h=%d", Type, tostring(UserId), Size, Size)
 end
 
---// Builds the card itself. Inset shifts and narrows the holder (the tab banner
---// lines up with the warning box); OnResize runs whenever the height changes.
 local function CreatePlayerCard(Info, Parent: Instance, IsCompact: boolean, Inset: { X: number, Width: number }, OnResize: () -> ())
     local PlayerInfo = {
         Connections = {},
@@ -6715,7 +6997,6 @@ local function CreatePlayerCard(Info, Parent: Instance, IsCompact: boolean, Inse
     local ResolvedUserId = ResolvePlayerUserId(PlayerInfo.Player, PlayerInfo.UserId)
     local ResolvedName = ResolvePlayerName(PlayerInfo.Player, ResolvedUserId)
 
-    --// Resolve the description up front: it drives the full banner's height
     local function GetDescriptionLines(): { string }
         local Description = PlayerInfo.Description
 
@@ -6733,14 +7014,11 @@ local function CreatePlayerCard(Info, Parent: Instance, IsCompact: boolean, Inse
             return PlayerInfo.Height
         end
 
-        --// The full banner grows to fit its description so lines never leak
-        --// past the card. 42 = 20 box padding + a 22px title strip above the
-        --// description rows; PlayerInfo.Height acts as the minimum.
         local DescriptionHeight = 0
         for Index, Entry in GetDescriptionLines() do
-            DescriptionHeight += IsDescriptionDivider(Entry) and PLAYER_CARD_DIVIDER_HEIGHT or PLAYER_CARD_LINE_HEIGHT
+            DescriptionHeight += IsDescriptionDivider(Entry) and playerCardDividerHeight or playerCardLineHeight
             if Index > 1 then
-                DescriptionHeight += PLAYER_CARD_LINE_PADDING
+                DescriptionHeight += playerCardLinePadding
             end
         end
 
@@ -6760,7 +7038,6 @@ local function CreatePlayerCard(Info, Parent: Instance, IsCompact: boolean, Inse
         OnResize()
     end
 
-    --// Fall back to the player's own name so an empty Info still reads well
     local function GetTitleText(): string
         if PlayerInfo.Title ~= "" then
             return PlayerInfo.Title
@@ -6812,8 +7089,6 @@ local function CreatePlayerCard(Info, Parent: Instance, IsCompact: boolean, Inse
 
         local Lines = GetDescriptionLines()
 
-        --// Entries can change type between refreshes, so the rows are rebuilt
-        --// rather than pooled
         for Index = #DescriptionElements, 1, -1 do
             table.remove(DescriptionElements, Index):Destroy()
         end
@@ -6823,7 +7098,7 @@ local function CreatePlayerCard(Info, Parent: Instance, IsCompact: boolean, Inse
                 local DividerHolder = New("Frame", {
                     BackgroundTransparency = 1,
                     LayoutOrder = Index,
-                    Size = UDim2.new(1, 0, 0, PLAYER_CARD_DIVIDER_HEIGHT),
+                    Size = UDim2.new(1, 0, 0, playerCardDividerHeight),
                     Parent = DescriptionHolder,
                 })
 
@@ -6842,7 +7117,7 @@ local function CreatePlayerCard(Info, Parent: Instance, IsCompact: boolean, Inse
                 local Label = New("TextLabel", {
                     BackgroundTransparency = 1,
                     LayoutOrder = Index,
-                    Size = UDim2.new(1, 0, 0, PLAYER_CARD_LINE_HEIGHT),
+                    Size = UDim2.new(1, 0, 0, playerCardLineHeight),
                     Text = Text,
                     TextSize = 13,
                     TextTransparency = 0.25,
@@ -6856,13 +7131,10 @@ local function CreatePlayerCard(Info, Parent: Instance, IsCompact: boolean, Inse
             end
         end
 
-        --// Line count may have changed, so re-fit the card to its content
         RefreshHeight()
     end
 
     if IsCompact then
-        --// No header of its own: the groupbox it sits in provides the title and
-        --// the collapse, so the card is just the avatar box
         Body = New("Frame", {
             BackgroundColor3 = "MainColor",
             Size = UDim2.new(1, 0, 0, PlayerInfo.Height),
@@ -6908,13 +7180,10 @@ local function CreatePlayerCard(Info, Parent: Instance, IsCompact: boolean, Inse
             Parent = Box,
         })
 
-        --// Square avatar tile on the left, sized off the card height
         local AvatarSize = PlayerInfo.Height - 20
 
         local AvatarHolder = New("Frame", {
             BackgroundColor3 = "BackgroundColor",
-            --// Fixed square, top-aligned, so a taller (multi-line) card does not
-            --// stretch the avatar into a rectangle
             Size = UDim2.fromOffset(AvatarSize, AvatarSize),
             Parent = Box,
         })
@@ -6955,7 +7224,7 @@ local function CreatePlayerCard(Info, Parent: Instance, IsCompact: boolean, Inse
         })
 
         New("UIListLayout", {
-            Padding = UDim.new(0, PLAYER_CARD_LINE_PADDING),
+            Padding = UDim.new(0, playerCardLinePadding),
             SortOrder = Enum.SortOrder.LayoutOrder,
             Parent = DescriptionHolder,
         })
@@ -7024,14 +7293,13 @@ local function CreatePlayerCard(Info, Parent: Instance, IsCompact: boolean, Inse
     return PlayerInfo
 end
 
-local PLAYER_CARD_NO_INSET = { X = 0, Width = 0 }
-local PLAYER_CARD_BANNER_INSET = { X = 2, Width = -5 }
+local playerCardNoInset = { X = 0, Width = 0 }
+local playerCardBannerInset = { X = 2, Width = -5 }
 
 local BaseGroupbox = {}
 do
     local Funcs = {}
 
-    --// Ported from Sizsense: sortable data table
     function Funcs:AddTable(Idx, Info)
         if self.Destroyed then
             return nil
@@ -7560,7 +7828,6 @@ do
             Parent = Container,
         })
 
-        --// Optional badge pill next to the label (e.g. LIVE, NEW, BETA)
         local BadgeLabel
         if Data.Badge and tostring(Data.Badge) ~= "" then
             local BadgeBg = Data.BadgeColor
@@ -7818,7 +8085,6 @@ do
                 Parent = Base,
             })
 
-            --// Pill shaped, matching the sliders and switches
             table.insert(
                 Library.PillCorners,
                 New("UICorner", {
@@ -7874,7 +8140,7 @@ do
                         Library:SafeCallback(Button.Func)
                     end
 
-                    RunService.RenderStepped:Wait() --// Mouse Button fires without waiting (i hate roblox)
+                    RunService.RenderStepped:Wait()
                     Button.Locked = false
                     return
                 end
@@ -8396,7 +8662,7 @@ do
         local Button = New("TextButton", {
             Active = not Toggle.Disabled,
             BackgroundTransparency = 1,
-            Size = UDim2.new(1, 0, 0, SWITCH_HEIGHT),
+            Size = UDim2.new(1, 0, 0, switchHeight),
             Text = "",
             Visible = Toggle.Visible,
             Parent = Container,
@@ -8404,7 +8670,7 @@ do
 
         local Label = New("TextLabel", {
             BackgroundTransparency = 1,
-            Size = UDim2.new(1, -(SWITCH_WIDTH + 10), 1, 0),
+            Size = UDim2.new(1, -(switchWidth + 10), 1, 0),
             Text = Toggle.Text,
             TextSize = 14,
             TextTransparency = 0.4,
@@ -8419,14 +8685,13 @@ do
             Parent = Label,
         })
 
-        --// Track/knob are pills at any radius, but go square when the radius is 0
         local SwitchPillRadius = Library.CornerRadius > 0 and UDim.new(1, 0) or UDim.new(0, 0)
 
         local Switch = New("Frame", {
             AnchorPoint = Vector2.new(1, 0.5),
             BackgroundColor3 = "FontColor",
             Position = UDim2.new(1, 0, 0.5, 0),
-            Size = UDim2.fromOffset(SWITCH_WIDTH, SWITCH_TRACK_HEIGHT),
+            Size = UDim2.fromOffset(switchWidth, switchTrackHeight),
             Parent = Button,
         })
         table.insert(
@@ -8449,15 +8714,11 @@ do
             Parent = Switch,
         })
 
-        --// The off track is a grey ramp rather than a flat fill. The gradient
-        --// multiplies the track colour, so these factors land on #505050 -> #8A8A8A
-        --// against a white FontColor, and follow the theme otherwise.
         local SwitchGradient = New("UIGradient", {
-            Color = ColorSequence.new(SWITCH_OFF_GRADIENT_FROM, SWITCH_OFF_GRADIENT_TO),
+            Color = ColorSequence.new(switchOffGradientFrom, switchOffGradientTo),
             Parent = Switch,
         })
 
-        --// Sits under the ball, so it has to be a sibling rather than a child
         local BallHolder = New("Frame", {
             BackgroundTransparency = 1,
             Size = UDim2.fromScale(1, 1),
@@ -8508,15 +8769,12 @@ do
                 return
             end
 
-            --// The ball is anchored at its centre, so it travels between the two
-            --// insets rather than 0 and 1
-            local BallRadius = (SWITCH_TRACK_HEIGHT - 4) / 2
+            local BallRadius = (switchTrackHeight - 4) / 2
             local Offset = Toggle.Value and UDim2.new(1, -BallRadius, 0.5, 0) or UDim2.new(0, BallRadius, 0.5, 0)
 
             Switch.BackgroundTransparency = Toggle.Disabled and 0.6 or 0
             SwitchStroke.Transparency = Toggle.Value and 1 or 0.8
 
-            --// On reads as the accent, off as the grey ramp over the track colour
             Switch.BackgroundColor3 = Toggle.Value and Library.Scheme.AccentColor or Library.Scheme.FontColor
             Library.Registry[Switch].BackgroundColor3 = Toggle.Value and "AccentColor" or "FontColor"
 
@@ -8524,8 +8782,8 @@ do
             Library.Registry[SwitchStroke].Color = "OutlineColor"
 
             SwitchGradient.Color = Toggle.Value
-                and ColorSequence.new(SWITCH_ON_GRADIENT_FROM, SWITCH_ON_GRADIENT_TO)
-                or ColorSequence.new(SWITCH_OFF_GRADIENT_FROM, SWITCH_OFF_GRADIENT_TO)
+                and ColorSequence.new(switchOnGradientFrom, switchOnGradientTo)
+                or ColorSequence.new(switchOffGradientFrom, switchOffGradientTo)
 
             Ball.BackgroundColor3 = Library.Scheme.FontColor
             Library.Registry[Ball].BackgroundColor3 = "FontColor"
@@ -8548,10 +8806,10 @@ do
             TweenService:Create(Label, Library.TweenInfo, {
                 TextTransparency = Toggle.Value and 0 or 0.4,
             }):Play()
-            TweenService:Create(Ball, SWITCH_BALL_TWEEN, {
+            TweenService:Create(Ball, switchBallTween, {
                 Position = Offset,
             }):Play()
-            TweenService:Create(BallShadow, SWITCH_BALL_TWEEN, {
+            TweenService:Create(BallShadow, switchBallTween, {
                 Position = Offset + UDim2.fromOffset(0, 1),
             }):Play()
         end
@@ -8977,13 +9235,12 @@ do
                 1,
                 0,
                 0,
-                Info.Compact and 15 or (22 + SLIDER_BAR_HEIGHT + SLIDER_BALL_MARGIN)
+                Info.Compact and 15 or (22 + sliderBarHeight + sliderBallMargin)
             ),
             Visible = Slider.Visible,
             Parent = Container,
         })
 
-        --// Label on the left and value on the right, both above the bar
         local SliderLabel
         local TopRow
         if not Info.Compact then
@@ -9007,11 +9264,10 @@ do
         local Bar = New("TextButton", {
             Active = not Slider.Disabled,
             AnchorPoint = Vector2.new(0, 1),
-            --// Same grey material as the switch track, rather than near black
             BackgroundColor3 = Info.Compact and "MainColor" or "FontColor",
             Position = Info.Compact and UDim2.fromScale(0, 1)
-                or UDim2.new(0, 0, 1, -SLIDER_BALL_MARGIN),
-            Size = UDim2.new(1, 0, 0, Info.Compact and 15 or SLIDER_BAR_HEIGHT),
+                or UDim2.new(0, 0, 1, -sliderBallMargin),
+            Size = UDim2.new(1, 0, 0, Info.Compact and 15 or sliderBarHeight),
             Text = "",
             Parent = Holder,
         })
@@ -9023,12 +9279,11 @@ do
 
         if not Info.Compact then
             New("UIGradient", {
-                Color = ColorSequence.new(SLIDER_TRACK_GRADIENT_FROM, SLIDER_TRACK_GRADIENT_TO),
+                Color = ColorSequence.new(sliderTrackGradientFrom, sliderTrackGradientTo),
                 Parent = Bar,
             })
         end
 
-        --// Compact keeps the value inside the bar; otherwise it sits top right
         local DisplayLabel = New("TextLabel", {
             AnchorPoint = Info.Compact and Vector2.new(0, 0) or Vector2.new(1, 0),
             BackgroundTransparency = 1,
@@ -9081,13 +9336,10 @@ do
             Parent = Bar,
         })
 
-        --// Ball riding the fill edge. Not shown in compact, which has no room.
         local Ball
         local BallShadow
         local BallActive = false
         if not Info.Compact then
-            --// Roblox strokes sit outside the border, so the inner outline is a
-            --// ring inset by a pixel rather than a stroke on the bar itself
             local InnerOutline = New("Frame", {
                 AnchorPoint = Vector2.new(0.5, 0.5),
                 BackgroundTransparency = 1,
@@ -9114,7 +9366,7 @@ do
                 BackgroundColor3 = "DarkColor",
                 BackgroundTransparency = 0.55,
                 Position = UDim2.new(0, 0, 0.5, 1),
-                Size = UDim2.fromOffset(SLIDER_BALL_SIZE, SLIDER_BALL_SIZE),
+                Size = UDim2.fromOffset(sliderBallSize, sliderBallSize),
                 ZIndex = Bar.ZIndex + 3,
                 Parent = Bar,
             })
@@ -9130,7 +9382,7 @@ do
                 AnchorPoint = Vector2.new(0.5, 0.5),
                 BackgroundColor3 = "FontColor",
                 Position = UDim2.fromScale(0, 0.5),
-                Size = UDim2.fromOffset(SLIDER_BALL_SIZE, SLIDER_BALL_SIZE),
+                Size = UDim2.fromOffset(sliderBallSize, sliderBallSize),
                 ZIndex = Bar.ZIndex + 4,
                 Parent = Bar,
             })
@@ -9148,7 +9400,6 @@ do
             })
         end
 
-        --// Pill shaped bar and fill, squaring off with everything else at radius 0
         table.insert(
             Library.PillCorners,
             New("UICorner", {
@@ -9165,8 +9416,6 @@ do
             })
         )
 
-        --// Grows the ball while hovered or dragged, per the design note. The fill
-        --// ends at the ball's centre, so it has to travel with it.
         local function SetBallActive(Active: boolean)
             if not Ball or BallActive == Active or Slider.Disabled then
                 return
@@ -9174,22 +9423,22 @@ do
 
             BallActive = Active
 
-            local Diameter = Active and SLIDER_BALL_SIZE_ACTIVE or SLIDER_BALL_SIZE
+            local Diameter = Active and sliderBallSizeActive or sliderBallSize
             local Size = UDim2.fromOffset(Diameter, Diameter)
 
             local X = (Slider.Value - Slider.Min) / (Slider.Max - Slider.Min)
             local Edge = UDim.new(X, (0.5 - X) * Diameter)
             local Position = UDim2.new(Edge.Scale, Edge.Offset, 0.5, 0)
 
-            TweenService:Create(Ball, SLIDER_BALL_TWEEN, {
+            TweenService:Create(Ball, sliderBallTween, {
                 Size = Size,
                 Position = Position,
             }):Play()
-            TweenService:Create(BallShadow, SLIDER_BALL_TWEEN, {
+            TweenService:Create(BallShadow, sliderBallTween, {
                 Size = Size,
                 Position = Position + UDim2.fromOffset(0, 1),
             }):Play()
-            TweenService:Create(Fill, SLIDER_BALL_TWEEN, {
+            TweenService:Create(Fill, sliderBallTween, {
                 Size = UDim2.new(Edge.Scale, Edge.Offset, 1, 0),
             }):Play()
         end
@@ -9250,13 +9499,9 @@ do
                 return
             end
 
-            --// Nudged inward at the ends so the ball never hangs off the bar
-            local Size = BallActive and SLIDER_BALL_SIZE_ACTIVE or SLIDER_BALL_SIZE
+            local Size = BallActive and sliderBallSizeActive or sliderBallSize
             local Edge = UDim.new(X, (0.5 - X) * Size)
 
-            --// The fill runs to the middle of the ball rather than to the raw
-            --// value, so the ball always covers its rounded cap. Ending them at
-            --// different places leaves a notch between the two at low values.
             Fill.Size = UDim2.new(Edge.Scale, Edge.Offset, 1, 0)
 
             local Position = UDim2.new(Edge.Scale, Edge.Offset, 0.5, 0)
@@ -9473,7 +9718,6 @@ do
                 Library.ActiveLoading.Sidebar.Container.ScrollingEnabled = true
             end
 
-            --// Stay grown if the cursor is still over the bar after the drag
             SetBallActive(Library:MouseIsOverFrame(Bar, Mouse))
         end))
 
@@ -9487,7 +9731,6 @@ do
             table.insert(
                 Slider.Connections,
                 Bar.MouseLeave:Connect(function()
-                    --// A drag that left the bar keeps it grown until the mouse is up
                     if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
                         return
                     end
@@ -9572,7 +9815,6 @@ do
             Multi = Info.Multi,
             DragSelect = Info.Multi and not Library.IsMobile and Info.DragSelect == true,
 
-            --// Kept on the table so search can read values the way the user sees them
             FormatListValue = Info.FormatListValue,
             FormatDisplayValue = Info.FormatDisplayValue,
 
@@ -9674,7 +9916,6 @@ do
             Library:ApplyLucideIcon(ArrowImage, ArrowIcon)
         end
 
-        --// Opens every value in a panel over the window
         local ExpandButton
         local ExpandIconImage
         if Info.Expandable ~= false then
@@ -9830,11 +10071,7 @@ do
         local Pool = {}
         local FilteredEntries = {}
 
-        --// Select All / Deselect All + expanded panel state (fork additions layered
-        --// on top of upstream's pooled inline list)
         local UseSelectAll = Info.Multi and Info.SelectAllButtons ~= false
-        --// Space reserved at the top of the virtualized canvas for the inline
-        --// Select All / Deselect All row (scrolls with the values, like upstream)
         local HeaderOffset = UseSelectAll and ItemHeight or 0
         local ExpandedButtons = {}
         local RebuildExpandedList
@@ -9847,7 +10084,6 @@ do
             return Dropdown.Value == Value
         end
 
-        --// Repaint both views: upstream's pooled inline rows and our expanded panel
         local function RefreshButtons()
             for _, Row in Pool do
                 Row:UpdateButton()
@@ -9857,11 +10093,9 @@ do
             end
         end
 
-        --// Shared by the inline list and the expanded panel
         local function ToggleValue(Value)
             local Try = not IsValueSelected(Value)
 
-            --// Refuse to clear the last value unless null is allowed
             if not (Dropdown:GetActiveValues(true) == 1 and not Try and not Info.AllowNull) then
                 if Info.Multi then
                     Dropdown.Value[Value] = Try and true or nil
@@ -9877,7 +10111,6 @@ do
             Dropdown:RunChanged()
         end
 
-        --// Every value the user could click right now, search filter included
         local function GetSelectableValues(Search)
             local Table = {}
 
@@ -9913,7 +10146,6 @@ do
                 Dropdown.Value[Value] = State or nil
             end
 
-            --// Something has to stay picked when null is not allowed
             if not State and not Info.AllowNull and Dropdown:GetActiveValues(true) == 0 then
                 Dropdown.Value[Values[1]] = true
             end
@@ -10050,7 +10282,6 @@ do
             local DisabledValues = Dropdown.DisabledValues
             local IsDictionary = not IsSequentialArray(Values)
 
-            --// Fuzzy-match dropdown values the same way the sidebar search
             --// does, so e.g. "clr" can find "Clear Inventory" in a list \\--
             local SearchQuery = SearchBox and NormalizeSearch(SearchBox.Text:lower()) or ""
             local IsSearching = SearchQuery ~= ""
@@ -10497,8 +10728,6 @@ do
             table.insert(Pool, CreatePoolRow())
         end
 
-        --// Inline "Select All" / "Deselect All" row, pinned at the top of the
-        --// canvas so it scrolls with the values. Created once and reused.
         if UseSelectAll then
             local SelectAllRow = New("Frame", {
                 BackgroundTransparency = 1,
@@ -10764,7 +10993,6 @@ do
                 })
             )
 
-            --// A TextButton so clicks on the panel do not fall through and close it
             ExpandFrame = New("TextButton", {
                 AnchorPoint = Vector2.new(0.5, 0.5),
                 AutoButtonColor = false,
@@ -10947,7 +11175,6 @@ do
                 Parent = ExpandFrame,
             })
 
-            --// Clicking anywhere off the panel dismisses it
             ExpandOverlay.MouseButton1Click:Connect(function()
                 Dropdown:Collapse()
             end)
@@ -11010,7 +11237,6 @@ do
                         ApplyBulkSelection(State, Search)
                     end)
 
-                    --// Tracked so a rebuild cleans it up like any other item
                     ExpandedButtons[Button] = { UpdateButton = function() end }
                 end
 
@@ -11111,7 +11337,6 @@ do
                     Button.MouseButton1Click:Connect(function()
                         ToggleValue(Value)
 
-                        --// Picking one value is the whole job of a single select
                         if not Info.Multi then
                             Dropdown:Collapse()
                         end
@@ -11122,14 +11347,11 @@ do
                 ExpandedButtons[Button] = Table
             end
 
-            --// Scale based so the columns stay exact at any window size: each cell
-            --// gives up its share of the padding between them
             ExpandGrid.CellSize = UDim2.new(1 / Columns, -6 * (Columns - 1) / Columns, 0, 28)
 
             ExpandEmptyLabel.Visible = Count == 0
         end
 
-        --// Tracked rather than read off Visible, which stays true while fading out
         local Expanded = false
         local ExpandFadeTween
         local ExpandScaleTween
@@ -11155,7 +11377,6 @@ do
                 return
             end
 
-            --// Only one panel at a time
             if Library.ActiveExpandedDropdown and Library.ActiveExpandedDropdown ~= Dropdown then
                 Library.ActiveExpandedDropdown:Collapse()
             end
@@ -11176,10 +11397,10 @@ do
             ExpandScale.Scale = 0.94
             ExpandOverlay.Visible = true
 
-            ExpandFadeTween = TweenService:Create(ExpandOverlay, DROPDOWN_EXPAND_TWEEN, {
+            ExpandFadeTween = TweenService:Create(ExpandOverlay, dropdownExpandTween, {
                 BackgroundTransparency = 0.5,
             })
-            ExpandScaleTween = TweenService:Create(ExpandScale, DROPDOWN_EXPAND_TWEEN, {
+            ExpandScaleTween = TweenService:Create(ExpandScale, dropdownExpandTween, {
                 Scale = 1,
             })
 
@@ -11199,15 +11420,14 @@ do
 
             StopExpandTweens()
 
-            ExpandFadeTween = TweenService:Create(ExpandOverlay, DROPDOWN_EXPAND_TWEEN, {
+            ExpandFadeTween = TweenService:Create(ExpandOverlay, dropdownExpandTween, {
                 BackgroundTransparency = 1,
             })
-            ExpandScaleTween = TweenService:Create(ExpandScale, DROPDOWN_EXPAND_TWEEN, {
+            ExpandScaleTween = TweenService:Create(ExpandScale, dropdownExpandTween, {
                 Scale = 0.96,
             })
 
             ExpandFadeTween.Completed:Once(function(State)
-                --// Cancelled means Expand took over mid fade
                 if State == Enum.PlaybackState.Cancelled or Expanded then
                     return
                 end
@@ -11363,9 +11583,6 @@ do
         return Dropdown
     end
 
-    --// A dropdown you don't select in — you drag values above and below each
-    --// other to set their priority. The opened panel is a re-orderable list;
-    --// Value is the ordered array (highest priority first). Searchable too.
     function Funcs:AddPriorityDropdown(Idx, Info)
         if self.Destroyed then return nil end
 
@@ -11380,7 +11597,6 @@ do
 
             Text = typeof(Info.Text) == "string" and Info.Text or nil,
 
-            --// Ordered array, highest priority first
             Value = {},
             Values = Info.Values,
 
@@ -11470,7 +11686,6 @@ do
             Library:ApplyLucideIcon(ArrowImage, ArrowIcon)
         end
 
-        --// Opens the whole list in a panel over the window for easier ranking
         local ExpandButton
         local ExpandIconImage
         if Info.Expandable ~= false then
@@ -11662,9 +11877,6 @@ do
             table.clear(DragConns)
         end
 
-        --// Lay out every visible row by a running counter so a search filter
-        --// packs the matches together; the number badge still shows the real
-        --// priority. Pass a value to leave alone (the row being dragged).
         local function Relayout(SkipValue, Animate)
             local Search = (not Dragging) and SearchBox and NormalizeSearch(SearchBox.Text:lower()) or ""
             local Searching = Search ~= ""
@@ -11705,11 +11917,6 @@ do
             Priority:RecalculateListSize(VisibleCount)
         end
 
-        --// Shared drag-to-reorder core. `View` wires it to whichever list is on
-        --// screen (the inline menu or the expanded panel): both mutate the same
-        --// Priority.Value, so a drag in one is a drag in the other. Works with
-        --// mouse or touch, follows the pointer, clamps to the canvas, and
-        --// auto-scrolls when the pointer nears an edge.
         local function BeginDrag(View, StartInput, Value)
             if Priority.Disabled or Dragging or View.Searching() then
                 return
@@ -11731,8 +11938,6 @@ do
             local Container = Row.Container
             local DPI = Library.DPIScale
 
-            --// Lift the grabbed row above its siblings (ZIndex is Siblings mode,
-            --// so its children need bumping too). Restored on release.
             local ZBump = {}
             local function Bump(Obj)
                 ZBump[Obj] = Obj.ZIndex
@@ -11746,13 +11951,11 @@ do
             end
             TweenService:Create(Container, Library.TweenInfo, { BackgroundTransparency = 0.6 }):Play()
 
-            --// Where inside the row the pointer grabbed it (real pixels)
             local GrabOffsetPx = StartInput.Position.Y - Container.AbsolutePosition.Y
             local PointerY = StartInput.Position.Y
 
             local function Update()
                 local Top = Scroll.AbsolutePosition.Y
-                --// Map the pointer into canvas space, honouring the scroll offset
                 local VisY = ((PointerY - Top) + Scroll.CanvasPosition.Y - GrabOffsetPx) / DPI
                 VisY = math.clamp(VisY, 0, math.max(0, (#Priority.Value - 1) * ItemH))
                 Container.Position = UDim2.fromOffset(0, VisY)
@@ -11766,7 +11969,6 @@ do
                 end
             end
 
-            --// Keep the pointer inside the visible window by scrolling the canvas
             local function AutoScroll()
                 local WindowH = Scroll.AbsoluteSize.Y
                 local CanvasH = Scroll.AbsoluteCanvasSize.Y
@@ -11800,8 +12002,6 @@ do
                 PointerY = ChangeInput.Position.Y
             end)))
 
-            --// A steady heartbeat drives edge scrolling even while the pointer
-            --// is held still at the boundary
             table.insert(DragConns, Library:GiveSignal(RunService.RenderStepped:Connect(function()
                 AutoScroll()
                 Update()
@@ -11844,8 +12044,6 @@ do
                 Parent = MenuTable.Menu,
             })
 
-            --// The whole row is the drag surface (grab it anywhere). Sits behind
-            --// the labels, which are plain TextLabels and never steal the input.
             local Button = New("TextButton", {
                 Active = true,
                 AutoButtonColor = false,
@@ -11943,9 +12141,6 @@ do
             end
         end
 
-        --// Expanded Panel — the same ranked list in a big overlay for easier
-        --// management (taller rows, easy to drag on mobile). Same Priority.Value
-        --// underneath, so the inline menu and the panel are always in sync.
         local ExpandItemHeight = 34
         local ExpandRowByValue = {}
         local ExpandRowList = {}
@@ -12008,7 +12203,7 @@ do
 
         local ExpandView = {
             RowByValue = ExpandRowByValue,
-            Scroll = nil, --// set once ExpandList exists
+            Scroll = nil,
             ItemH = ExpandItemHeight,
             Relayout = RelayoutExpand,
             Searching = function()
@@ -12180,7 +12375,6 @@ do
 
             ExpandScale = New("UIScale", { Scale = 1, Parent = ExpandFrame })
 
-            --// Header
             local Header = New("Frame", {
                 BackgroundTransparency = 1,
                 Size = UDim2.new(1, 0, 0, 34),
@@ -12246,7 +12440,6 @@ do
                 Priority:Collapse()
             end)
 
-            --// Search
             local ListTop = 34
             if Info.Searchable then
                 ListTop = 34 + 38
@@ -12366,8 +12559,8 @@ do
             ExpandScale.Scale = 0.94
             ExpandOverlay.Visible = true
 
-            ExpandFadeTween = TweenService:Create(ExpandOverlay, DROPDOWN_EXPAND_TWEEN, { BackgroundTransparency = 0.5 })
-            ExpandScaleTween = TweenService:Create(ExpandScale, DROPDOWN_EXPAND_TWEEN, { Scale = 1 })
+            ExpandFadeTween = TweenService:Create(ExpandOverlay, dropdownExpandTween, { BackgroundTransparency = 0.5 })
+            ExpandScaleTween = TweenService:Create(ExpandScale, dropdownExpandTween, { Scale = 1 })
             ExpandFadeTween:Play()
             ExpandScaleTween:Play()
         end
@@ -12384,8 +12577,8 @@ do
 
             StopExpandTweens()
 
-            ExpandFadeTween = TweenService:Create(ExpandOverlay, DROPDOWN_EXPAND_TWEEN, { BackgroundTransparency = 1 })
-            ExpandScaleTween = TweenService:Create(ExpandScale, DROPDOWN_EXPAND_TWEEN, { Scale = 0.96 })
+            ExpandFadeTween = TweenService:Create(ExpandOverlay, dropdownExpandTween, { BackgroundTransparency = 1 })
+            ExpandScaleTween = TweenService:Create(ExpandScale, dropdownExpandTween, { Scale = 0.96 })
 
             ExpandFadeTween.Completed:Once(function(State)
                 if State == Enum.PlaybackState.Cancelled or Expanded then
@@ -12410,8 +12603,6 @@ do
             end
         end
 
-        --// Resolve the starting order: honour Default when it lists known
-        --// values, then append any Values it left out so nothing is lost.
         local function ResolveOrder()
             local Order = {}
             local Seen = {}
@@ -12451,7 +12642,6 @@ do
                 end
             end
 
-            --// Anything omitted keeps its place at the bottom
             for _, Value in Priority.Values do
                 if not Seen[Value] then
                     table.insert(Ordered, Value)
@@ -13052,15 +13242,13 @@ do
         return Image
     end
 
-    --// Compact player card. The full-width version lives on the tab itself
-    --// (Tab:AddPlayerInfo), since it spans both columns instead of sitting in a column.
     function Funcs:AddPlayerInfo(Idx, Info)
         if self.Destroyed then return nil end
 
         Info = Library:Validate(Info, Templates.PlayerInfo)
 
         local Groupbox = self
-        local PlayerInfo = CreatePlayerCard(Info, Groupbox.Container, true, PLAYER_CARD_NO_INSET, function()
+        local PlayerInfo = CreatePlayerCard(Info, Groupbox.Container, true, playerCardNoInset, function()
             Groupbox:Resize()
         end)
 
@@ -13722,7 +13910,6 @@ function Library:Notify(...)
         Data.BigIcon = Info.BigIcon
         Data.IconColor = Info.IconColor
 
-        --// "Error" | "Warning" | "Success" | "Info" - colors the primary text
         Data.Type = Info.Type
 
         Data.Volume = tonumber(Info.Volume) or 3
@@ -13734,7 +13921,6 @@ function Library:Notify(...)
     end
     Data.Destroyed = false
 
-    --// Apply the type color to the primary text unless one was given explicitly
     local TypeColor = Data.Type and Library.NotificationTypeColors[Data.Type]
     Data.TitleColor = Data.TitleColor or "AccentColor"
     Data.IconColor = Data.IconColor or "AccentColor"
@@ -14146,7 +14332,6 @@ function Library:CreatePopup(Info, Time)
         Scale = 1,
     }):Play()
 
-    -- Accent bar on the left
     New("Frame", {
         BackgroundColor3 = AccentColor,
         BackgroundTransparency = 0.05,
@@ -14458,7 +14643,6 @@ function Library:UpdateNotificationBadge()
     local Count = Library.NotificationUnreadCount or 0
     local Text = Count > 99 and "99+" or tostring(Count)
 
-    --// There can be more than one bell (top bar + minimized card)
     for _, Badge in Library.NotificationBadges do
         if Badge.Holder and Badge.Holder.Parent then
             Badge.Holder.Visible = Count > 0
@@ -14478,16 +14662,11 @@ function Library:ClearNotificationHistory()
     end
 end
 
---// The panel drops down from underneath the notification bell. The draggable
---// system uses top-left offset coordinates, so we compute an offset for it.
-local NOTIFY_HISTORY_SIZE = Vector2.new(320, 360)
---// Slides up toward the bell as it fades, so it reads as retracting into it
-local NOTIFY_HISTORY_SLIDE = UDim2.fromOffset(0, -22)
+local notifyHistorySize = Vector2.new(320, 360)
+local notifyHistorySlide = UDim2.fromOffset(0, -22)
 local NotifyHistoryOpenTween = TweenInfo.new(0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 local NotifyHistoryCloseTween = TweenInfo.new(0.17, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 
---// Computes a top-left offset that drops a panel of the given size out from
---// underneath a top-bar button, right-aligned to it and clamped on-screen.
 local function GetDropPanelPos(Button, Size)
     local Camera = workspace.CurrentCamera
     local Viewport = (Camera and Camera.ViewportSize) or Vector2.new(1280, 720)
@@ -14501,12 +14680,9 @@ local function GetDropPanelPos(Button, Size)
         return UDim2.fromOffset(math.clamp(X, 6, MaxX), math.clamp(Y, 6, MaxY))
     end
 
-    --// Fallback before a window exists: top-right corner
     return UDim2.fromOffset(MaxX, 56)
 end
 
---// True only if a GuiObject and all its ancestors are visible (so a hidden
---// window's buttons are not treated as on-screen)
 local function IsGuiEffectivelyVisible(Gui)
     local Current = Gui
     while Current and Current:IsA("GuiObject") do
@@ -14518,7 +14694,6 @@ local function IsGuiEffectivelyVisible(Gui)
     return true
 end
 
---// Prefer the minimized-card button when it is the one on screen
 local function PickVisibleButton(Main, Mini)
     if Mini and IsGuiEffectivelyVisible(Mini) then
         return Mini
@@ -14527,7 +14702,7 @@ local function PickVisibleButton(Main, Mini)
 end
 
 local function GetNotifyHistoryDefaultPos()
-    return GetDropPanelPos(PickVisibleButton(Library.NotificationBell, Library.NotificationBellMini), NOTIFY_HISTORY_SIZE)
+    return GetDropPanelPos(PickVisibleButton(Library.NotificationBell, Library.NotificationBellMini), notifyHistorySize)
 end
 
 function Library:_BuildNotificationHistory()
@@ -14539,7 +14714,7 @@ function Library:_BuildNotificationHistory()
         AnchorPoint = Vector2.new(0, 0),
         BackgroundColor3 = "BackgroundColor",
         Position = GetNotifyHistoryDefaultPos(),
-        Size = UDim2.fromOffset(NOTIFY_HISTORY_SIZE.X, NOTIFY_HISTORY_SIZE.Y),
+        Size = UDim2.fromOffset(notifyHistorySize.X, notifyHistorySize.Y),
         GroupTransparency = 1,
         Visible = false,
         ZIndex = 10,
@@ -14562,7 +14737,6 @@ function Library:_BuildNotificationHistory()
 
     Library:RegisterBackgroundTarget(Holder)
 
-    --// Search stays at the very top of the history panel so it is always the first control.
     local HistorySearchBox = New("TextBox", {
         BackgroundColor3 = "MainColor",
         BackgroundTransparency = 0.15,
@@ -14609,7 +14783,6 @@ function Library:_BuildNotificationHistory()
         Size = UDim2.new(1, 0, 0, 1),
     })
 
-    --// Close (X) button in the title bar
     local CloseIcon = Library:GetIcon("x")
     local CloseButton = New("TextButton", {
         AnchorPoint = Vector2.new(1, 0.5),
@@ -14684,7 +14857,6 @@ function Library:_BuildNotificationHistory()
         table.insert(Library.DraggableElements, Holder)
     end
 
-    --// Clicking anywhere outside the panel (and not on the bell) closes it
     Library:GiveSignal(UserInputService.InputBegan:Connect(function(Input: InputObject)
         if Library.Unloaded or not Library.NotificationHistoryOpen then
             return
@@ -14737,7 +14909,6 @@ function Library:RefreshNotificationHistory()
         return
     end
 
-    --// "copy" is the two-page copy/paste glyph; success swaps to a checkmark
     local ClipboardIcon = Library:GetIcon("copy")
     local ClipboardCheckIcon = Library:GetIcon("clipboard-check") or Library:GetIcon("check")
     local SuccessColor = Library.NotificationTypeColors.Success or Color3.fromRGB(96, 216, 118)
@@ -14801,15 +14972,12 @@ function Library:RefreshNotificationHistory()
             Text = "",
             Parent = Scroller,
         })
-        --// Not registered in Library.Corners: cards are rebuilt on every refresh,
-        --// so they simply adopt the current radius instead of leaking references
         New("UICorner", {
             CornerRadius = UDim.new(0, Library.CornerRadius),
             Parent = Card,
         })
         Library:AddOutline(Card)
 
-        --// Inner content holds the list; the copy icon overlays outside of it
         local Content = New("Frame", {
             AutomaticSize = Enum.AutomaticSize.Y,
             BackgroundTransparency = 1,
@@ -14845,7 +15013,6 @@ function Library:RefreshNotificationHistory()
             })
         end
 
-        --// "Copied!" feedback, hidden until a copy happens
         local CopiedLabel = New("TextLabel", {
             AnchorPoint = Vector2.new(1, 0),
             BackgroundTransparency = 1,
@@ -14889,7 +15056,6 @@ function Library:RefreshNotificationHistory()
                 Ok = pcall(Clipboard, Text)
             end
 
-            --// Icon swaps to a checkmark and pops in with a little bounce
             if CopyImage then
                 if Ok and ClipboardCheckIcon then
                     CopyImage.Image = ClipboardCheckIcon.Url
@@ -14905,7 +15071,6 @@ function Library:RefreshNotificationHistory()
                 }):Play()
             end
 
-            --// "Copied!" tag rises up while fading in then out
             CopiedLabel.Text = Ok and "Copied!" or "No clipboard"
             CopiedLabel.TextColor3 = Ok and SuccessColor or (Library.NotificationTypeColors.Error or Color3.fromRGB(255, 76, 76))
             CopiedLabel.TextTransparency = 0
@@ -15010,14 +15175,12 @@ function Library:SetNotificationHistoryVisible(Visible: boolean)
 
     if Visible then
         Library:RefreshNotificationHistory()
-        --// Opening the panel marks everything as read
         Library.NotificationUnreadCount = 0
         Library:UpdateNotificationBadge()
 
-        --// Always drop out from under the bell
         local RestPos = GetNotifyHistoryDefaultPos()
         Library.NotificationHistoryRestPos = RestPos
-        Frame.Position = RestPos + NOTIFY_HISTORY_SLIDE
+        Frame.Position = RestPos + notifyHistorySlide
         Frame.GroupTransparency = 1
         Frame.Visible = true
 
@@ -15026,11 +15189,10 @@ function Library:SetNotificationHistoryVisible(Visible: boolean)
             GroupTransparency = 0,
         }):Play()
     else
-        --// Retract up toward the bell from wherever it currently sits
         local RestPos = Frame.Position
 
         TweenService:Create(Frame, NotifyHistoryCloseTween, {
-            Position = RestPos + NOTIFY_HISTORY_SLIDE,
+            Position = RestPos + notifyHistorySlide,
             GroupTransparency = 1,
         }):Play()
 
@@ -15106,6 +15268,7 @@ function Library:CreateWindow(WindowInfo)
     Library.TabSwipeFrom = WindowInfo.TabSwipeFrom or "right"
 
     local MainFrame
+    local PopScale
     local DividerLine
     local TitleHolder
     local WindowTitle
@@ -15159,8 +15322,41 @@ function Library:CreateWindow(WindowInfo)
     local Minimized = false
     local ApplyWindowVisibility
 
-    --// Minimized card state (fork addition). Forward-declared here so the card
-    --// setup and the Window:AddMinimizedLabel/ClearMinimizedLabels methods share them.
+    local DecorUpdates = {}
+    local BoundDecorTargets = {}
+    local DecorSyncing = false
+    local OrderedTabs = {}
+
+    local function SyncDecor()
+        if DecorSyncing then
+            return
+        end
+
+        DecorSyncing = true
+
+        for Index = 1, #DecorUpdates do
+            local Success, Error = pcall(DecorUpdates[Index])
+            if not Success then
+                warn("[Obsidian] decor error: " .. tostring(Error))
+            end
+        end
+
+        DecorSyncing = false
+    end
+
+    local function BindDecorTarget(Target: GuiObject?)
+        if not Target or BoundDecorTargets[Target] then
+            return
+        end
+
+        BoundDecorTargets[Target] = true
+
+        Library:GiveSignal(Target:GetPropertyChangedSignal("AbsolutePosition"):Connect(SyncDecor))
+        Library:GiveSignal(Target:GetPropertyChangedSignal("AbsoluteSize"):Connect(SyncDecor))
+        Library:GiveSignal(Target:GetPropertyChangedSignal("Visible"):Connect(SyncDecor))
+        Library:GiveSignal(Target.AncestryChanged:Connect(SyncDecor))
+    end
+
     local MiniFrame
     local MiniSubtitle
     local MiniBody
@@ -15168,9 +15364,6 @@ function Library:CreateWindow(WindowInfo)
     local MiniFooter
     local MiniLabels = {}
     local MiniSubtitleExplicit = (WindowInfo.MinimizedSubtitle or "") ~= ""
-    --// Extra room reserved at the right of the top bar for the notification bell
-    --// and (when enabled) the minimize button, which sit beside the move icon
-    --// rather than in the search row
     local RightBarInset = (WindowInfo.Minimizable and 28 or 0) + 30
 
     do
@@ -15191,7 +15384,6 @@ function Library:CreateWindow(WindowInfo)
             Visible = false,
             Parent = ScreenGui,
         })
-        --// Elements defined outside CreateWindow need this to overlay the window
         Library.MainFrame = MainFrame
         table.insert(
             Library.Corners,
@@ -15207,6 +15399,11 @@ function Library:CreateWindow(WindowInfo)
                 Parent = MainFrame,
             })
         )
+        PopScale = New("UIScale", {
+            Name = "ObsidianPopScale",
+            Scale = 1,
+            Parent = MainFrame,
+        })
         Library:AddOutline(MainFrame)
         Library:MakeLine(MainFrame, {
             Position = UDim2.fromOffset(0, 48),
@@ -15224,7 +15421,6 @@ function Library:CreateWindow(WindowInfo)
         BackgroundImage = nil
         HasBackgroundImage = false
 
-        --// Background Video (medium-high risk)
         local function ResolveVideoId(Video)
             if typeof(Video) == "number" then
                 return "rbxassetid://" .. tostring(Video)
@@ -15236,7 +15432,7 @@ function Library:CreateWindow(WindowInfo)
                 if tonumber(Video) then
                     return "rbxassetid://" .. Video
                 end
-                return Video -- http / custom asset path
+                return Video
             end
             return nil
         end
@@ -15259,7 +15455,6 @@ function Library:CreateWindow(WindowInfo)
             end
         end
 
-        --// Fullscreen backdrop
         if WindowInfo.FullscreenBackground then
             FullscreenBackdrop = New("Frame", {
                 BackgroundColor3 = WindowInfo.FullscreenBackgroundColor or Color3.new(0, 0, 0),
@@ -15294,18 +15489,21 @@ function Library:CreateWindow(WindowInfo)
                 end
             end
 
-            Library:GiveSignal(RunService.RenderStepped:Connect(function()
+            local function ApplyBackdrop()
                 if FullscreenBackdrop then
                     FullscreenBackdrop.Visible = Library.Toggled == true
                 end
-            end))
+            end
+
+            table.insert(DecorUpdates, ApplyBackdrop)
+            SyncDecor()
         end
 
         if WindowInfo.Center then
             MainFrame.Position = UDim2.new(0.5, -MainFrame.Size.X.Offset / 2, 0.5, -MainFrame.Size.Y.Offset / 2)
         end
 
-        --// Top Bar \\-
+        --// Top Bar \\--
         TopBar = New("Frame", {
             BackgroundTransparency = 1,
             Size = UDim2.new(1, 0, 0, 48),
@@ -15362,7 +15560,6 @@ function Library:CreateWindow(WindowInfo)
             Parent = TitleHolder,
         })
 
-        --// Tags holder next to title (AddTag)
         TagsHolder = New("Frame", {
             AutomaticSize = Enum.AutomaticSize.X,
             BackgroundTransparency = 1,
@@ -15456,7 +15653,6 @@ function Library:CreateWindow(WindowInfo)
             FlexMode = Enum.UIFlexMode.Shrink,
             Parent = SearchBox,
         })
-        --// A pill at any radius, but square when the radius is 0
         table.insert(
             Library.PillCorners,
             New("UICorner", {
@@ -15466,7 +15662,7 @@ function Library:CreateWindow(WindowInfo)
         )
         New("UIPadding", {
             PaddingBottom = UDim.new(0, 6),
-            PaddingLeft = UDim.new(0, SEARCHBOX_TEXT_INSET),
+            PaddingLeft = UDim.new(0, searchboxTextInset),
             PaddingRight = UDim.new(0, 14),
             PaddingTop = UDim.new(0, 6),
             Parent = SearchBox,
@@ -15496,9 +15692,7 @@ function Library:CreateWindow(WindowInfo)
                 AnchorPoint = Vector2.new(0, 0.5),
                 ImageColor3 = "FontColor",
                 ImageTransparency = 0.5,
-                --// Sits in the padding the text was pushed out of, so it does not
-                --// overlap the placeholder (the box's UIPadding also insets children)
-                Position = UDim2.new(0, -(SEARCHBOX_TEXT_INSET - 14), 0.5, 0),
+                Position = UDim2.new(0, -(searchboxTextInset - 14), 0.5, 0),
                 Size = UDim2.fromOffset(16, 16),
                 Parent = SearchBox,
             })
@@ -15512,8 +15706,6 @@ function Library:CreateWindow(WindowInfo)
                     return
                 end
 
-                --// Checked before the Processed guard: keyboard input is reported as
-                --// processed while a TextBox holds focus, which is exactly when this applies
                 if Input.KeyCode == Enum.KeyCode.Escape then
                     if UserInputService:GetFocusedTextBox() == SearchBox then
                         SearchBox.Text = ""
@@ -15537,7 +15729,6 @@ function Library:CreateWindow(WindowInfo)
                     return
                 end
 
-                --// Never steal focus from a text box the user is already typing in
                 local Focused = UserInputService:GetFocusedTextBox()
                 if Focused and Focused ~= SearchBox then
                     return
@@ -15551,7 +15742,6 @@ function Library:CreateWindow(WindowInfo)
         if WindowInfo.Minimizable then
             local MinimizeIcon = Library:GetIcon("minus")
 
-            --// Sits beside the move icon in the top right, not in the search row
             local MinimizeButton = New("TextButton", {
                 AnchorPoint = Vector2.new(1, 0.5),
                 BackgroundColor3 = "MainColor",
@@ -15605,8 +15795,6 @@ function Library:CreateWindow(WindowInfo)
                 Library.Window:SetMinimized(true)
             end)
 
-            --// The minimized card: a header with the icon, title and subtitle, an
-            --// optional body of labels, and the window footer along the bottom.
             MiniFrame = New("Frame", {
                 AutomaticSize = Enum.AutomaticSize.Y,
                 BackgroundColor3 = function()
@@ -15662,7 +15850,6 @@ function Library:CreateWindow(WindowInfo)
 
             local MiniIconData = WindowInfo.Icon and Library:GetCustomIcon(WindowInfo.Icon) or nil
             if MiniIconData then
-                --// Rounded badge so the icon reads as an app mark
                 local IconHolder = New("Frame", {
                     BackgroundColor3 = "MainColor",
                     LayoutOrder = 0,
@@ -15689,7 +15876,6 @@ function Library:CreateWindow(WindowInfo)
                 })
             end
 
-            --// Title stacked over the subtitle
             local MiniTitleHolder = New("Frame", {
                 BackgroundTransparency = 1,
                 LayoutOrder = 1,
@@ -15731,7 +15917,6 @@ function Library:CreateWindow(WindowInfo)
                 Parent = MiniTitleHolder,
             })
 
-            --// Mirror the Enabled Features + Notification bell into the minimized card
             local function MiniActionButton(Icon, Order, TooltipText, OnClick, FallbackText)
                 local Btn = New("TextButton", {
                     BackgroundTransparency = 1,
@@ -15788,7 +15973,6 @@ function Library:CreateWindow(WindowInfo)
             Library.NotificationBellMini = MiniBell
 
             do
-                --// Unread badge for the minimized bell
                 local BadgeHolder = New("Frame", {
                     AnchorPoint = Vector2.new(1, 0),
                     BackgroundColor3 = "AccentColor",
@@ -15901,7 +16085,6 @@ function Library:CreateWindow(WindowInfo)
                 Parent = MiniFooterHolder,
             })
 
-            --// Drag by the header, so clicks on the buttons still register
             Library:MakeDraggable(MiniFrame, MiniHeader, true)
         end
 
@@ -15918,8 +16101,6 @@ function Library:CreateWindow(WindowInfo)
         end
 
         if not WindowInfo.DisableNotificationBell then
-            --// Notification bell: sits left of the minimize/move cluster and
-            --// opens the built-in Notification History, with an unread badge
             local BellIcon = Library:GetIcon("bell")
             local BellRightOffset = WindowInfo.Minimizable and 72 or 42
 
@@ -15961,7 +16142,6 @@ function Library:CreateWindow(WindowInfo)
                 })
             end
 
-            --// Unread count badge, hidden until there is something unread
             local BadgeHolder = New("Frame", {
                 AnchorPoint = Vector2.new(1, 0),
                 BackgroundColor3 = "AccentColor",
@@ -16044,8 +16224,7 @@ function Library:CreateWindow(WindowInfo)
             })
         )
 
-        --// Footer \\-
-        --// The footer is a row of segments; each one is plain or copyable
+        --// Footer \\--
         local FooterHolder = New("Frame", {
             BackgroundTransparency = 1,
             Size = UDim2.fromScale(1, 1),
@@ -16061,7 +16240,6 @@ function Library:CreateWindow(WindowInfo)
 
         local function AddFooterSegment(Info)
             local Text = tostring(Info.Text or "")
-            --// Copyable is opt in per segment, and impossible without a clipboard
             local Copyable = Info.Copyable == true and SetClipboard ~= nil
 
             local Label = New("TextLabel", {
@@ -16098,7 +16276,6 @@ function Library:CreateWindow(WindowInfo)
                     Parent = CopyButton,
                 })
             )
-            --// Keeps the glyph off the button's edges no matter the icon set
             New("UIPadding", {
                 PaddingBottom = UDim.new(0, 3),
                 PaddingLeft = UDim.new(0, 3),
@@ -16155,9 +16332,6 @@ function Library:CreateWindow(WindowInfo)
                 TweenService:Create(CopyButton, Library.TweenInfo, { BackgroundTransparency = 1 }):Play()
             end)
 
-            --// The text itself is a copy target too. This listens on the label instead
-            --// of parenting a button to it, since a child sized relative to an
-            --// AutomaticSize parent makes that parent grow without bound.
             Label.InputBegan:Connect(function(Input)
                 if IsClickInput(Input) then
                     Copy()
@@ -16168,7 +16342,6 @@ function Library:CreateWindow(WindowInfo)
             return Label
         end
 
-        --// Accepts a string, or a list of { Text, Copyable, CopyText } segments
         function BuildFooter(Footer)
             for _, Object in FooterSegments do
                 Object:Destroy()
@@ -16176,7 +16349,6 @@ function Library:CreateWindow(WindowInfo)
             table.clear(FooterSegments)
 
             if typeof(Footer) == "string" then
-                --// One string: CopyableFooter decides whether all of it is copyable
                 AddFooterSegment({
                     Text = Footer,
                     Copyable = WindowInfo.CopyableFooter ~= false,
@@ -16186,7 +16358,6 @@ function Library:CreateWindow(WindowInfo)
             end
 
             for _, Segment in Footer do
-                --// Bare strings in a list are plain text; opt in with Copyable = true
                 if typeof(Segment) == "string" then
                     Segment = { Text = Segment, Copyable = false }
                 end
@@ -16195,8 +16366,6 @@ function Library:CreateWindow(WindowInfo)
             end
         end
 
-        --// The minimized card shows the same footer, flattened to plain text since it
-        --// has no room for per segment copy buttons
         function BuildMiniFooter(Footer)
             if not MiniFooter then
                 return
@@ -16223,8 +16392,6 @@ function Library:CreateWindow(WindowInfo)
 
         BuildFooter(WindowInfo.Footer)
         BuildMiniFooter(WindowInfo.Footer)
-        --// Remembered so standalone screens (e.g. the unsupported-executor gate)
-        --// can default their footer to the window's
         Library.Footer = WindowInfo.Footer
 
         --// Resize Button \\--
@@ -16303,7 +16470,10 @@ function Library:CreateWindow(WindowInfo)
     end
 
     --// Window Table \\--
-    local Window = {}
+    local Window = {
+        GlowEnabled = false,
+        ShadowEnabled = WindowInfo.Shadow ~= false,
+    }
     local Fading = false
 
     local function SetUICorner(UICorner, Corner, HalfValue)
@@ -16322,7 +16492,6 @@ function Library:CreateWindow(WindowInfo)
         WindowInfo.Title = title
     end
 
-    --// Title-bar tag / badge (PREMIUM, version, etc.)
     function Window:AddTag(Info)
         if typeof(Info) == "string" then
             Info = { Text = Info }
@@ -16424,7 +16593,6 @@ function Library:CreateWindow(WindowInfo)
         return tagTbl
     end
 
-    --// Ported from Sizsense: user profile card at bottom of sidebar
     local UserProfileRefs = {
         Holder = nil,
         Avatar = nil,
@@ -16667,7 +16835,6 @@ function Library:CreateWindow(WindowInfo)
             UserProfileRefs.LogoutCallback = Info.OnLogout
         end
 
-        -- shrink tab list so profile doesn't overlap
         local Width = TitleHolder.Size.X.Offset
         Tabs.Size = UDim2.new(0, Width, 1, -70 - 56)
 
@@ -16809,31 +16976,22 @@ function Library:CreateWindow(WindowInfo)
     Window.Popup = Window.AddPopup
 
     --// Glow \\--
-    --// Manual, opt-in soft glow drawn behind the window. It is never enabled or
-    --// hidden automatically: some games run anticheats that can flag unusual
-    --// rendering, so the user is the one who turns this on.
     local function SetGlowColor(Color: Color3?)
         if not GlowImage then
             return
         end
 
         if typeof(Color) == "Color3" then
-            --// Detach from the theme so a custom color sticks across theme changes
             GlowConfig.UseAccent = false
             Library.Registry[GlowImage] = nil
             GlowImage.ImageColor3 = Color
         else
-            --// Follow the accent color and keep updating with the theme
             GlowConfig.UseAccent = true
             Library.Registry[GlowImage] = { ImageColor3 = "AccentColor" }
             GlowImage.ImageColor3 = Library.Scheme.AccentColor
         end
     end
 
-    --// Keep the glow soft. This is a feathered 9-slice shadow asset, so its
-    --// SliceScale governs edge softness, not corner radius — shrinking it just
-    --// collapses the halo into a hard squared box. A soft glow naturally reads
-    --// fine behind any corner radius, so we hold it at the native slice scale.
     local function UpdateGlowShape()
         if not GlowImage then
             return
@@ -16850,7 +17008,6 @@ function Library:CreateWindow(WindowInfo)
         GlowImage = New("ImageLabel", {
             Active = false,
             BackgroundTransparency = 1,
-            --// 9-slice soft shadow asset; tinted to act as a glow
             Image = "rbxassetid://6014261993",
             ImageColor3 = "AccentColor",
             ImageTransparency = GlowConfig.Transparency,
@@ -16865,17 +17022,18 @@ function Library:CreateWindow(WindowInfo)
             SetGlowColor(nil)
         end
 
-        Library:GiveSignal(RunService.RenderStepped:Connect(function()
-            if not (GlowImage and MainFrame) then
+        local function ApplyGlow()
+            if not GlowImage then
                 return
             end
 
-            --// Glow follows whichever frame is on screen — the main window, or the
-            --// minimized pill when collapsed — so the accent glow stays with the UI.
             local Target = if (MiniFrame and MiniFrame.Visible) then MiniFrame else MainFrame
-
             local ShouldShow = GlowConfig.Enabled and Target.Visible and IsGuiEffectivelyVisible(Target)
-            GlowImage.Visible = ShouldShow
+
+            if GlowImage.Visible ~= ShouldShow then
+                GlowImage.Visible = ShouldShow
+            end
+
             if not ShouldShow then
                 return
             end
@@ -16889,11 +17047,14 @@ function Library:CreateWindow(WindowInfo)
                 Target.AbsoluteSize.X + Radius * 2,
                 Target.AbsoluteSize.Y + Radius * 2
             )
-        end))
+        end
+
+        table.insert(DecorUpdates, ApplyGlow)
+        BindDecorTarget(MainFrame)
+        BindDecorTarget(MiniFrame)
+        SyncDecor()
     end
 
-    --// Enabled: turn the glow on/off. Options: { Color: Color3?, Transparency: number?, Radius: number? }
-    --// Color defaults to (and follows) the accent color when omitted.
     function Window:SetGlow(Enabled: boolean, Options: { [string]: any }?)
         Options = typeof(Options) == "table" and Options or {}
 
@@ -16906,6 +17067,7 @@ function Library:CreateWindow(WindowInfo)
 
         GlowConfig.Enabled = Enabled == true
         WindowInfo.Glow = GlowConfig.Enabled
+        Window.GlowEnabled = GlowConfig.Enabled
 
         if GlowConfig.Enabled then
             EnsureGlow()
@@ -16923,7 +17085,6 @@ function Library:CreateWindow(WindowInfo)
         return Window
     end
 
-    --// Soft drop shadow (separate from accent glow)
     local function EnsureShadow()
         if ShadowImage then
             return
@@ -16948,14 +17109,18 @@ function Library:CreateWindow(WindowInfo)
             Library:AddToRegistry(ShadowImage, { ImageColor3 = ShadowConfig.Color })
         end
 
-        Library:GiveSignal(RunService.RenderStepped:Connect(function()
-            if not (ShadowImage and MainFrame) then
+        table.insert(DecorUpdates, function()
+            if not ShadowImage then
                 return
             end
 
             local Target = if (MiniFrame and MiniFrame.Visible) then MiniFrame else MainFrame
             local ShouldShow = ShadowConfig.Enabled and Target.Visible and Library.Toggled
-            ShadowImage.Visible = ShouldShow
+
+            if ShadowImage.Visible ~= ShouldShow then
+                ShadowImage.Visible = ShouldShow
+            end
+
             if not ShouldShow then
                 return
             end
@@ -16970,7 +17135,11 @@ function Library:CreateWindow(WindowInfo)
                 Target.AbsoluteSize.X + Size * 2,
                 Target.AbsoluteSize.Y + Size * 2
             )
-        end))
+        end)
+
+        BindDecorTarget(MainFrame)
+        BindDecorTarget(MiniFrame)
+        SyncDecor()
     end
 
     function Window:SetShadow(Enabled: boolean, Options: { [string]: any }?)
@@ -17002,6 +17171,7 @@ function Library:CreateWindow(WindowInfo)
 
         ShadowConfig.Enabled = Enabled == true
         WindowInfo.Shadow = ShadowConfig.Enabled
+        Window.ShadowEnabled = ShadowConfig.Enabled
 
         if ShadowConfig.Enabled then
             EnsureShadow()
@@ -17015,8 +17185,6 @@ function Library:CreateWindow(WindowInfo)
         return Window
     end
 
-    --// Optional translucent GUI mode. This affects the window chrome/background
-    --// surfaces while leaving controls readable.
     function Window:SetGUITransparency(Enabled: boolean, Transparency: number?)
         TransparentGUI = Enabled == true
         WindowInfo.TransparentGUI = TransparentGUI
@@ -17084,7 +17252,6 @@ function Library:CreateWindow(WindowInfo)
                 ZIndex = 0,
                 Parent = MainFrame,
             })
-            -- Put behind content
             GradientFrame.ZIndex = MainFrame.ZIndex
             local Gradient = New("UIGradient", {
                 Parent = GradientFrame,
@@ -17131,13 +17298,10 @@ function Library:CreateWindow(WindowInfo)
         return Window
     end
 
-    --// Current window size and position (offset UDim2s)
     function Window:GetSizePosition(): (UDim2, UDim2)
         return MainFrame.Size, MainFrame.Position
     end
 
-    --// Apply a size and/or position, clamped to the viewport and min size, then
-    --// relayout the tabs the same way a manual resize does.
     function Window:SetSizePosition(Size: UDim2?, Position: UDim2?)
         local Camera = workspace.CurrentCamera
         local ViewportSize = (Camera and Camera.ViewportSize) or Vector2.new(1920, 1080)
@@ -17165,7 +17329,6 @@ function Library:CreateWindow(WindowInfo)
         return Window
     end
 
-    --// A string, or a list of segments: { Text, Copyable, CopyText }
     function Window:SetFooter(Footer: string | { any })
         assert(
             typeof(Footer) == "string" or typeof(Footer) == "table",
@@ -17227,7 +17390,6 @@ function Library:CreateWindow(WindowInfo)
             SetUICorner(UICorner, "BottomLeftRadius", RadiusHalf)
         end
 
-        --// Pills stay fully rounded at any radius, but go square when it hits 0
         local PillUDim = Radius > 0 and UDim.new(1, 0) or UDim.new(0, 0)
         for _, UICorner in Library.PillCorners do
             UICorner.CornerRadius = PillUDim
@@ -17236,7 +17398,6 @@ function Library:CreateWindow(WindowInfo)
         Library.CornerRadius = Radius
         WindowInfo.CornerRadius = Radius
 
-        --// Keep the glow's rounding in step with the window's
         UpdateGlowShape()
 
         ResizeButton.Position = UDim2.new(1, -Radius / 4, 0, 0)
@@ -17356,8 +17517,6 @@ function Library:CreateWindow(WindowInfo)
             Button.Padding.PaddingTop = UDim.new(0, IsCompact and 6 or 11)
             Button.Icon.SizeConstraint = IsCompact and Enum.SizeConstraint.RelativeXY or Enum.SizeConstraint.RelativeYY
 
-            --// The chevron has no room compact, but the sub tabs themselves stay:
-            --// their entries flip to centered icon-only rows and the list re-fits
             if Button.Chevron then
                 Button.Chevron.Visible = not IsCompact
             end
@@ -17373,7 +17532,6 @@ function Library:CreateWindow(WindowInfo)
             end
         end
 
-        --// Re-open the active tab's list once the sidebar has room again
         if not IsCompact and Library.ActiveTab and Library.ActiveTab.SetExpanded then
             Library.ActiveTab:SetExpanded(true)
         end
@@ -17405,7 +17563,6 @@ function Library:CreateWindow(WindowInfo)
         Minimized = Value
 
         if Minimized then
-            --// Open the pill where the window was, so it does not jump across the screen
             MiniFrame.Position = MainFrame.Position
             MiniFrame.AnchorPoint = MainFrame.AnchorPoint
         else
@@ -17420,7 +17577,6 @@ function Library:CreateWindow(WindowInfo)
         Window:SetMinimized(not Minimized)
     end
 
-    --// Passing nil or an empty string hands the line back to the automatic tab name
     function Window:SetMinimizedSubtitle(Text: string?)
         if not MiniSubtitle then
             return
@@ -17440,8 +17596,6 @@ function Library:CreateWindow(WindowInfo)
         end
     end
 
-    --// A line of text on the minimized card, for status a script wants visible while
-    --// the window is collapsed. Returns a handle so it can be updated or removed.
     function Window:AddMinimizedLabel(Text: string?)
         if not MiniBody then
             return
@@ -17528,7 +17682,6 @@ function Library:CreateWindow(WindowInfo)
     end
 
     function Window:ShowTabInfo(Name, Description)
-        --// RichText is on by default, so the name can carry its own weight
         CurrentTabLabel.Text = `<b>{Name}</b>`
 
         Description = Description or ""
@@ -17537,7 +17690,6 @@ function Library:CreateWindow(WindowInfo)
 
         CurrentTabInfo.Visible = true
 
-        --// Keep the minimized card in step unless a subtitle was set explicitly
         if MiniSubtitle and not MiniSubtitleExplicit then
             Name = Name or ""
             MiniSubtitle.Text = Name
@@ -17558,8 +17710,6 @@ function Library:CreateWindow(WindowInfo)
         local Tooltip = nil
         local DisabledTooltip = nil
 
-        --// "Center"/"Single"/1 collapses the tab to one centered column; the
-        --// default (nil/"Dual"/2) keeps the two-column split
         local function IsSingleLayout(Value): boolean
             if Value == 1 or Value == true then
                 return true
@@ -17606,8 +17756,6 @@ function Library:CreateWindow(WindowInfo)
         local TabLeft
         local TabRight
 
-        --// Sidebar sub tabs: the button and its nested list share a holder so the
-        --// list can sit directly under the tab it belongs to
         local TabHolder
         local TabChevron
         local TabButtonInfo
@@ -17619,9 +17767,6 @@ function Library:CreateWindow(WindowInfo)
 
         Icon = Library:GetCustomIcon(Icon)
         do
-            --// Per-tab wrapper: holds the tab button and, if sub tabs are added,
-            --// their nested sidebar list. Order is applied here so the whole group
-            --// (button + sub tabs) moves together and the list stays under its tab.
             TabHolder = New("Frame", {
                 AutomaticSize = Enum.AutomaticSize.Y,
                 BackgroundTransparency = 1,
@@ -17699,9 +17844,6 @@ function Library:CreateWindow(WindowInfo)
             }
             table.insert(Library.TabButtons, TabButtonInfo)
 
-            --// Sidebar tooltip: defaults to the tab name and, via the "Sidebar"
-            --// variant, only shows while the sidebar is compact (where the label is
-            --// hidden), so it never redundantly repeats a label you can already read
             local TabTooltipText = typeof(Tooltip) == "string" and Tooltip or Name
             Library:AddTooltip(TabTooltipText, DisabledTooltip, TabButton, "Sidebar")
 
@@ -17794,9 +17936,6 @@ function Library:CreateWindow(WindowInfo)
             end
         end
 
-        --// Player banner: full-width cards stacked under the warning box and
-        --// above the tab's two columns. Sibling of the scrolling columns, not a
-        --// child, so it stays put while the tab's content scrolls under it.
         local PlayerBannerHolder = New("Frame", {
             BackgroundTransparency = 1,
             Position = UDim2.fromOffset(0, 7),
@@ -17807,7 +17946,6 @@ function Library:CreateWindow(WindowInfo)
         })
         local PlayerBanners = {}
 
-        --// Stacks the banner cards and reports how tall the whole banner is
         local function LayoutPlayerBanners(): number
             local Height = 0
 
@@ -17826,7 +17964,6 @@ function Library:CreateWindow(WindowInfo)
             return PlayerBannerHolder.Visible and PlayerBannerHolder.Size.Y.Offset or 0
         end
 
-        --// Slots the banner in below whatever is already stacked above it
         local function ApplyPlayerBannerOffset(Offset: number): number
             local Height = LayoutPlayerBanners()
             if Height <= 0 then
@@ -17848,8 +17985,6 @@ function Library:CreateWindow(WindowInfo)
             Window = Window,
             Canvas = TabCanvas,
             SingleColumn = SingleColumn,
-            --// In single-column mode both "sides" point at the one column, so
-            --// AddLeftGroupbox / AddRightGroupbox both land in it
             Sides = SingleColumn and {
                 TabLeft,
                 TabLeft,
@@ -18058,11 +18193,7 @@ function Library:CreateWindow(WindowInfo)
         local function AddTabbox(self, Info)
             Info = Library:Validate(Info, Templates.Tabbox)
             local ParentObj = self
-            --// Owner is the tab-like object holding this tabbox (Tab or SubTab)
             local Owner = if ParentObj.Type == "Groupbox" then ParentObj.Tab else ParentObj
-            --// When the tabbox lives inside a groupbox, it renders flush (no inner
-            --// card) so the tab strip reads as part of the groupbox header. Only a
-            --// standalone tabbox (dropped straight onto a tab column) gets its own box.
             local InGroupbox = ParentObj.Type == "Groupbox"
 
             if typeof(Info.Side) == "string" then
@@ -18099,7 +18230,6 @@ function Library:CreateWindow(WindowInfo)
             do
                 TabboxHolder = New("Frame", {
                     BackgroundColor3 = "BackgroundColor",
-                    --// Flush inside a groupbox; own card when standalone
                     BackgroundTransparency = InGroupbox and 1 or 0,
                     Size = UDim2.fromScale(1, 0),
                     Parent = BoxHolder,
@@ -18127,13 +18257,11 @@ function Library:CreateWindow(WindowInfo)
                     Parent = TabboxButtons,
                 })
 
-                --// Full-width separator under the tab row (header divider)
                 Library:MakeLine(TabboxHolder, {
                     Position = UDim2.fromOffset(0, 34),
                     Size = UDim2.new(1, 0, 0, 1),
                 })
 
-                --// Accent underline that slides to the active tab
                 TabboxUnderline = New("Frame", {
                     AnchorPoint = Vector2.new(0, 1),
                     BackgroundColor3 = "AccentColor",
@@ -18166,9 +18294,6 @@ function Library:CreateWindow(WindowInfo)
                 ParentBox = if ParentObj.Type == "Groupbox" then ParentObj else nil,
             }
 
-            --// Slide the accent underline under the given tab button. Uses the
-            --// button's laid-out rect (flex-filled), so it stays correct for any
-            --// number of tabs and any DPI scale.
             local function MoveUnderline(Button: GuiObject, Animate: boolean)
                 if not (TabboxUnderline and Button) then
                     return
@@ -18189,7 +18314,7 @@ function Library:CreateWindow(WindowInfo)
 
                 TabboxUnderline.Visible = true
                 if Animate and Library.Animations and Library.Animations.SubTabUnderline ~= false then
-                    TweenService:Create(TabboxUnderline, SUBTAB_SLIDE_TWEEN, {
+                    TweenService:Create(TabboxUnderline, subtabSlideTween, {
                         Position = GoalPos,
                         Size = GoalSize,
                     }):Play()
@@ -18199,7 +18324,6 @@ function Library:CreateWindow(WindowInfo)
                 end
             end
 
-            --// Realign the underline when the row is resized (DPI, width, pop-out)
             table.insert(
                 Tabbox.Connections,
                 TabboxButtons:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
@@ -18347,11 +18471,8 @@ function Library:CreateWindow(WindowInfo)
                     Tabbox.ActiveTab = Tab
                     Tab:Resize()
 
-                    --// Slide the underline to this tab
                     MoveUnderline(Button, true)
 
-                    --// Smooth content switch: slide the container up into place.
-                    --// Only on a real switch, so the initial build doesn't jump.
                     if PreviousActive and PreviousActive ~= Tab
                         and Library.Animations and Library.Animations.TabSwitch and not Tabbox.PoppedOut
                     then
@@ -18395,7 +18516,6 @@ function Library:CreateWindow(WindowInfo)
                         ParentObj:Resize()
                     end
 
-                    --// Keep the underline aligned after reflows (e.g. search hides tabs)
                     MoveUnderline(Button, false)
                 end
 
@@ -18508,12 +18628,10 @@ function Library:CreateWindow(WindowInfo)
 
         Tab.AddTabbox = AddTabbox
 
-        --// Deprecated - Use Tab:AddTabbox instead.
         function Tab:AddLeftTabbox(Name)
             return self:AddTabbox({ Side = 1, Name = Name })
         end
 
-        --// Deprecated - Use Tab:AddTabbox instead.
         function Tab:AddRightTabbox(Name)
             return self:AddTabbox({ Side = 2, Name = Name })
         end
@@ -18521,7 +18639,6 @@ function Library:CreateWindow(WindowInfo)
         function Tab:AddGroupbox(Info)
             Info = Library:Validate(Info, Templates.Groupbox)
 
-            --// Owner is the tab-like object this groupbox belongs to (Tab or SubTab)
             local Owner = self or Tab
 
             if typeof(Info.Side) == "string" then
@@ -18537,8 +18654,6 @@ function Library:CreateWindow(WindowInfo)
                 AutomaticSize = Enum.AutomaticSize.Y,
                 BackgroundTransparency = 1,
                 Size = UDim2.fromScale(1, 0),
-                --// Owner.Sides routes to the tab's columns for a Tab, or the
-                --// sub-tab's own columns for a SubTab (upstream hardcoded TabLeft/Right)
                 Parent = (Info.Side == 1) and Owner.Sides[1] or Owner.Sides[2],
             })
             New("UIListLayout", {
@@ -18756,7 +18871,7 @@ function Library:CreateWindow(WindowInfo)
                 GroupboxContainer.Size = UDim2.new(1, 0, 0, ContainerSize)
                 GroupboxLine.Visible = not Groupbox.Collapsed
 
-                if Library.Animations and Library.Animations.Groupbox then
+                if Library.Animations and Library.Animations.Groupbox and not Library.Resizing then
                     local TweenInfo = Library.GroupboxTweenInfo or TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
                     local Tween = TweenService:Create(GroupboxHolder, TweenInfo, { Size = TargetSize })
                     ResizeTween = Tween
@@ -18940,20 +19055,15 @@ function Library:CreateWindow(WindowInfo)
             return Groupbox
         end
 
-        --// Deprecated - Use Tab:AddGroupbox instead.
         function Tab:AddLeftGroupbox(Name, IconName, Visible, Collapsed, DisableCollapsing)
             return self:AddGroupbox({ Side = 1, Name = Name, IconName = IconName, Visible = Visible, Collapsed = Collapsed, DisableCollapsing = DisableCollapsing })
         end
 
-        --// Deprecated - Use Tab:AddGroupbox instead.
         function Tab:AddRightGroupbox(Name, IconName, Visible, Collapsed, DisableCollapsing)
             return self:AddGroupbox({ Side = 2, Name = Name, IconName = IconName, Visible = Visible, Collapsed = Collapsed, DisableCollapsing = DisableCollapsing })
         end
 
         --// Sidebar sub tabs \\--
-        --// Sub tabs are one feature: giving a tab sub tabs nests them under it in the
-        --// sidebar as a collapsible list. The top row is still built underneath, since
-        --// the buttons and the underline hang off it, but it is never shown.
         local function SidebarListHeight(): number
             return SidebarListLayout and SidebarListLayout.AbsoluteContentSize.Y or 0
         end
@@ -18963,20 +19073,15 @@ function Library:CreateWindow(WindowInfo)
                 return
             end
 
-            --// Stays open in a compact sidebar too; entries render as centered
-            --// icon-only rows there instead of labelled ones
             local Open = Expanded
             local Target = Open and SidebarListHeight() or 0
             local Animated = Animate and Library.Animations and Library.Animations.SidebarSubTabs ~= false
 
-            --// A toggle mid animation would otherwise leave two tweens fighting
             if SidebarListTween then
                 StopTween(SidebarListTween, true)
                 SidebarListTween = nil
             end
 
-            --// Stays visible for the whole collapse: hiding it up front would play the
-            --// tween on a frame nobody can see, which reads as the list snapping shut
             if Target > 0 then
                 SidebarList.Visible = true
             end
@@ -18991,7 +19096,6 @@ function Library:CreateWindow(WindowInfo)
                     Connection = SidebarListTween.Completed:Connect(function(State: Enum.PlaybackState)
                         Connection:Disconnect()
 
-                        --// Cancelled means something re-opened it on the way down
                         if State == Enum.PlaybackState.Completed and SidebarList.Size.Y.Offset == 0 then
                             SidebarList.Visible = false
                         end
@@ -19017,7 +19121,6 @@ function Library:CreateWindow(WindowInfo)
             end
         end
 
-        --// Built on the first AddSubTab, so tabs without sub tabs stay untouched
         local function EnsureSidebarList()
             if SidebarList then
                 return
@@ -19036,7 +19139,6 @@ function Library:CreateWindow(WindowInfo)
                 Parent = SidebarList,
             })
 
-            --// Chevron doubles as a hit target, so it can expand without switching tabs
             local ChevronIcon = Library:GetIcon("chevron-down")
             TabChevron = New("ImageButton", {
                 AnchorPoint = Vector2.new(1, 0.5),
@@ -19053,7 +19155,6 @@ function Library:CreateWindow(WindowInfo)
                 Parent = TabButton,
             })
 
-            --// Give the chevron room so a long tab name cannot run under it
             TabLabel.Size = UDim2.new(1, -30 - 18, 1, 0)
 
             TabChevron.MouseButton1Click:Connect(function()
@@ -19063,18 +19164,14 @@ function Library:CreateWindow(WindowInfo)
             if TabButtonInfo then
                 TabButtonInfo.Chevron = TabChevron
                 TabButtonInfo.SidebarList = SidebarList
-                --// ApplyCompact reaches the entries + reflow through these
                 TabButtonInfo.SidebarEntries = SidebarEntries
                 TabButtonInfo.RefreshSidebarList = ResizeSidebarList
             end
 
-            --// The first tab is shown before it has any sub tabs, so if this is the
-            --// open tab the list is born expanded rather than waiting for a switch
             if Library.ActiveTab == Tab then
                 Expanded = true
             end
 
-            --// The list height follows its contents while open
             Library:GiveSignal(SidebarListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
                 if Expanded then
                     ResizeSidebarList(false)
@@ -19082,7 +19179,6 @@ function Library:CreateWindow(WindowInfo)
             end))
         end
 
-        --// One row in the sidebar list, mirroring a sub tab
         local function CreateSidebarEntry(SubTab, SubName: string, SubIcon)
             EnsureSidebarList()
 
@@ -19099,7 +19195,6 @@ function Library:CreateWindow(WindowInfo)
                 Parent = SidebarList,
             })
 
-            --// Accent bar marking the open sub tab
             local Marker = New("Frame", {
                 AnchorPoint = Vector2.new(0, 0.5),
                 BackgroundColor3 = "AccentColor",
@@ -19116,10 +19211,7 @@ function Library:CreateWindow(WindowInfo)
                 })
             )
 
-            --// The icon column is reserved whether or not this row has one, so every
-            --// label starts at the same x. Indenting only the iconless rows made them
-            --// read as a level shallower than their siblings.
-            local TextOffset = SUBTAB_SIDEBAR_INDENT + SUBTAB_SIDEBAR_ICON_COLUMN
+            local TextOffset = subtabSidebarIndent + subtabSidebarIconColumn
 
             local EntryIcon
             if SubIcon then
@@ -19130,8 +19222,8 @@ function Library:CreateWindow(WindowInfo)
                     ImageColor3 = SubIcon.Custom and "WhiteColor" or "FontColor",
                     ImageRectOffset = SubIcon.ImageRectOffset,
                     ImageRectSize = SubIcon.ImageRectSize,
-                    ImageTransparency = SUBTAB_IDLE_TRANSPARENCY,
-                    Position = UDim2.new(0, SUBTAB_SIDEBAR_INDENT, 0.5, 0),
+                    ImageTransparency = subtabIdleTransparency,
+                    Position = UDim2.new(0, subtabSidebarIndent, 0.5, 0),
                     ScaleType = Enum.ScaleType.Fit,
                     Size = UDim2.fromOffset(14, 14),
                     Parent = Entry,
@@ -19144,7 +19236,7 @@ function Library:CreateWindow(WindowInfo)
                 Size = UDim2.new(1, -TextOffset - 10, 1, 0),
                 Text = SubName,
                 TextSize = 14,
-                TextTransparency = SUBTAB_IDLE_TRANSPARENCY,
+                TextTransparency = subtabIdleTransparency,
                 TextTruncate = Enum.TextTruncate.AtEnd,
                 TextXAlignment = Enum.TextXAlignment.Left,
                 Parent = Entry,
@@ -19159,7 +19251,6 @@ function Library:CreateWindow(WindowInfo)
             function Handle:SetActive(Value: boolean)
                 Handle.Active = Value and true or false
 
-                --// Registry keeps the colour right across theme changes
                 Library:AddToRegistry(EntryLabel, { TextColor3 = Handle.Active and "AccentColor" or "FontColor" })
                 EntryLabel.TextColor3 = Handle.Active and Library.Scheme.AccentColor or Library.Scheme.FontColor
 
@@ -19170,29 +19261,26 @@ function Library:CreateWindow(WindowInfo)
                     BackgroundTransparency = Handle.Active and 0 or 1,
                 }):Play()
                 TweenService:Create(EntryLabel, Library.TweenInfo, {
-                    TextTransparency = Handle.Active and 0 or SUBTAB_IDLE_TRANSPARENCY,
+                    TextTransparency = Handle.Active and 0 or subtabIdleTransparency,
                 }):Play()
 
                 if EntryIcon then
                     TweenService:Create(EntryIcon, Library.TweenInfo, {
-                        ImageTransparency = Handle.Active and 0 or SUBTAB_IDLE_TRANSPARENCY,
+                        ImageTransparency = Handle.Active and 0 or subtabIdleTransparency,
                     }):Play()
                 end
             end
 
-            --// Compact sidebar: center the icon and drop the label + indent marker
-            --// so the sub tab still shows as a small icon under its parent
             function Handle:SetCompact(Compact: boolean)
                 Handle.Compact = Compact and true or false
 
                 if EntryIcon then
                     EntryIcon.AnchorPoint = Handle.Compact and Vector2.new(0.5, 0.5) or Vector2.new(0, 0.5)
                     EntryIcon.Position = Handle.Compact and UDim2.fromScale(0.5, 0.5)
-                        or UDim2.new(0, SUBTAB_SIDEBAR_INDENT, 0.5, 0)
+                        or UDim2.new(0, subtabSidebarIndent, 0.5, 0)
                     EntryIcon.Size = Handle.Compact and UDim2.fromOffset(15, 15) or UDim2.fromOffset(14, 14)
                     EntryLabel.Visible = not Handle.Compact
                 else
-                    --// Iconless row: keep the label but center it so it is not blank
                     EntryLabel.TextXAlignment = Handle.Compact and Enum.TextXAlignment.Center or Enum.TextXAlignment.Left
                     EntryLabel.Position = Handle.Compact and UDim2.fromOffset(0, 0) or UDim2.fromOffset(TextOffset, 0)
                     EntryLabel.Size = Handle.Compact and UDim2.new(1, 0, 1, 0) or UDim2.new(1, -TextOffset - 10, 1, 0)
@@ -19229,12 +19317,11 @@ function Library:CreateWindow(WindowInfo)
                 end
 
                 TweenService:Create(EntryLabel, Library.TweenInfo, {
-                    TextTransparency = SUBTAB_IDLE_TRANSPARENCY,
+                    TextTransparency = subtabIdleTransparency,
                 }):Play()
             end)
 
             Entry.MouseButton1Click:Connect(function()
-                --// Selecting a sub tab implies opening the tab that owns it
                 if Library.ActiveTab ~= Tab then
                     Tab:Show()
                 end
@@ -19242,11 +19329,8 @@ function Library:CreateWindow(WindowInfo)
                 SubTab:Show()
             end)
 
-            --// Sub tab hint; "Sidebar" variant shows only while compact, where
-            --// only the icon is visible
             Library:AddTooltip(SubName, nil, Entry, "Sidebar")
 
-            --// Match whatever mode the sidebar is currently in
             Handle:SetCompact(IsCompact)
 
             table.insert(SidebarEntries, Handle)
@@ -19280,7 +19364,6 @@ function Library:CreateWindow(WindowInfo)
         local SubTabUnderlineTween
         local SubTabUnderlineSettling = false
         local SubTabAlignment = "Center"
-        --// Declared up here so CreateSubTabBar below can reach it
         local MoveSubTabUnderline
 
         local function CreateSubTabBar()
@@ -19290,13 +19373,11 @@ function Library:CreateWindow(WindowInfo)
 
             SubTabBar = New("Frame", {
                 BackgroundTransparency = 1,
-                Size = UDim2.new(1, -4, 0, SUBTAB_BAR_HEIGHT),
+                Size = UDim2.new(1, -4, 0, subtabBarHeight),
                 Position = UDim2.fromOffset(2, 0),
                 ZIndex = 2,
                 Parent = TabContainer,
             })
-            --// The buttons get their own frame: a UIListLayout lays out every child,
-            --// so the underline cannot live alongside them without being laid out too
             SubTabButtons = New("Frame", {
                 BackgroundTransparency = 1,
                 Size = UDim2.fromScale(1, 1),
@@ -19310,8 +19391,6 @@ function Library:CreateWindow(WindowInfo)
                 Parent = SubTabButtons,
             })
 
-            --// A single bar shared by every sub tab, so it can slide between them.
-            --// Accent in the middle fading out at both ends, rather than a hard rule.
             SubTabUnderline = New("Frame", {
                 AnchorPoint = Vector2.new(0, 1),
                 BackgroundColor3 = "AccentColor",
@@ -19322,7 +19401,6 @@ function Library:CreateWindow(WindowInfo)
                 Parent = SubTabBar,
             })
             New("UIGradient", {
-                --// Font colour at the ends, accent in the middle
                 Color = function()
                     return ColorSequence.new({
                         ColorSequenceKeypoint.new(0, Library.Scheme.FontColor),
@@ -19330,8 +19408,6 @@ function Library:CreateWindow(WindowInfo)
                         ColorSequenceKeypoint.new(1, Library.Scheme.FontColor),
                     })
                 end,
-                --// Extra keypoints either side of the middle round the falloff off,
-                --// so the ends taper away instead of ramping linearly
                 Transparency = NumberSequence.new({
                     NumberSequenceKeypoint.new(0, 1),
                     NumberSequenceKeypoint.new(0.2, 0.85),
@@ -19342,7 +19418,6 @@ function Library:CreateWindow(WindowInfo)
                 Parent = SubTabUnderline,
             })
 
-            --// The buttons move when the window is resized, so follow them
             table.insert(
                 Tab.Connections,
                 SubTabBar:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
@@ -19353,20 +19428,17 @@ function Library:CreateWindow(WindowInfo)
                 end)
             )
 
-            --// The parent tab acts purely as a host once sub tabs exist
             TabLeft.Visible = false
             TabRight.Visible = false
 
             Tab:RefreshSides()
         end
 
-        --// Slides the shared bar under Button; snaps when nothing was active yet
         function MoveSubTabUnderline(Button: GuiObject)
             if not SubTabUnderline then
                 return
             end
 
-            --// A button added this frame has not been laid out yet
             if Button.AbsoluteSize.X == 0 then
                 task.defer(function()
                     if Tab.ActiveSubTab and Tab.ActiveSubTab.Button == Button then
@@ -19380,16 +19452,14 @@ function Library:CreateWindow(WindowInfo)
             local Scale = Library.DPIScale
             local OffsetX = (Button.AbsolutePosition.X - SubTabBar.AbsolutePosition.X) / Scale
             local Width = Button.AbsoluteSize.X / Scale
-            --// Sits inside the chip, a little above its bottom edge
             local Bottom = (Button.AbsolutePosition.Y + Button.AbsoluteSize.Y - SubTabBar.AbsolutePosition.Y) / Scale
 
-            --// Inset to a fraction of the chip, centered under the text
-            local LineWidth = math.floor(Width * SUBTAB_UNDERLINE_WIDTH)
+            local LineWidth = math.floor(Width * subtabUnderlineWidth)
 
             local Target = {
                 Position = UDim2.fromOffset(
                     math.floor(OffsetX + (Width - LineWidth) / 2),
-                    Bottom - SUBTAB_UNDERLINE_GAP
+                    Bottom - subtabUnderlineGap
                 ),
                 Size = UDim2.fromOffset(LineWidth, 1),
             }
@@ -19399,12 +19469,6 @@ function Library:CreateWindow(WindowInfo)
                 SubTabUnderlineTween = nil
             end
 
-            --// Nothing to slide from on the first show. On the very first load the
-            --// buttons may not be laid out yet, so the geometry read above can be
-            --// stale (the chip briefly reads as the whole bar's width), which drops
-            --// the line wide and centered across every tab. Wait until the button's
-            --// geometry holds steady for a frame before revealing, so it snaps into
-            --// the right place instead of flashing in the middle.
             if not SubTabUnderline.Visible then
                 if SubTabUnderlineSettling then
                     return
@@ -19436,15 +19500,14 @@ function Library:CreateWindow(WindowInfo)
                         return
                     end
 
-                    --// Recompute from the now-settled geometry and snap into place
                     local FinalOffsetX = (Button.AbsolutePosition.X - SubTabBar.AbsolutePosition.X) / Library.DPIScale
                     local FinalWidth = Button.AbsoluteSize.X / Library.DPIScale
                     local FinalBottom = (Button.AbsolutePosition.Y + Button.AbsoluteSize.Y - SubTabBar.AbsolutePosition.Y) / Library.DPIScale
-                    local FinalLineWidth = math.floor(FinalWidth * SUBTAB_UNDERLINE_WIDTH)
+                    local FinalLineWidth = math.floor(FinalWidth * subtabUnderlineWidth)
 
                     SubTabUnderline.Position = UDim2.fromOffset(
                         math.floor(FinalOffsetX + (FinalWidth - FinalLineWidth) / 2),
-                        FinalBottom - SUBTAB_UNDERLINE_GAP
+                        FinalBottom - subtabUnderlineGap
                     )
                     SubTabUnderline.Size = UDim2.fromOffset(FinalLineWidth, 1)
                     SubTabUnderline.Visible = true
@@ -19460,11 +19523,10 @@ function Library:CreateWindow(WindowInfo)
                 return
             end
 
-            SubTabUnderlineTween = TweenService:Create(SubTabUnderline, SUBTAB_SLIDE_TWEEN, Target)
+            SubTabUnderlineTween = TweenService:Create(SubTabUnderline, subtabSlideTween, Target)
             SubTabUnderlineTween:Play()
         end
 
-        --// "Left" | "Center" | "Right"
         function Tab:SetSubTabAlignment(Alignment: string)
             assert(Enum.HorizontalAlignment[Alignment], "Alignment must be Left, Center or Right.")
 
@@ -19480,20 +19542,18 @@ function Library:CreateWindow(WindowInfo)
 
             if SubTabBar and SubTabBar.Visible then
                 SubTabBar.Position = UDim2.new(0, 2, 0, Offset)
-                Offset += SUBTAB_BAR_HEIGHT + 6
+                Offset += subtabBarHeight + 6
             end
 
             return Offset
         end
 
-        --// Full-width player card, spanning both columns at the top of the tab.
-        --// The compact card is a groupbox element (Groupbox:AddPlayerInfo).
         function Tab:AddPlayerInfo(Idx, Info)
             if Tab.Destroyed then return nil end
 
             Info = Library:Validate(Info, Templates.PlayerInfo)
 
-            local PlayerInfo = CreatePlayerCard(Info, PlayerBannerHolder, false, PLAYER_CARD_BANNER_INSET, function()
+            local PlayerInfo = CreatePlayerCard(Info, PlayerBannerHolder, false, playerCardBannerInset, function()
                 Tab:RefreshSides()
             end)
 
@@ -19548,24 +19608,16 @@ function Library:CreateWindow(WindowInfo)
             SubIcon = Library:GetCustomIcon(SubIcon)
 
             --// Button \\--
-            --// Measured rather than AutomaticSize: the button holds children sized
-            --// relative to it (the underline), and auto sizing off those runs away.
-            local IconWidth = SubIcon and SUBTAB_ICON_SIZE + 6 or 0
+            local IconWidth = SubIcon and subtabIconSize + 6 or 0
             local TextWidth = math.ceil(Library:GetTextBounds(SubName, Library.Scheme.Font, 15))
 
-            --// The button itself is just the hit target and the layout item. The
-            --// visible chip and its shadow are siblings inside it, because Roblox
-            --// renders children above their parent, so a shadow cannot be a child
-            --// of the thing it falls behind.
             local Button = New("TextButton", {
                 BackgroundTransparency = 1,
-                Size = UDim2.fromOffset(TextWidth + IconWidth + 24, SUBTAB_BAR_HEIGHT - 8),
+                Size = UDim2.fromOffset(TextWidth + IconWidth + 24, subtabBarHeight - 8),
                 Text = "",
                 Parent = SubTabButtons,
             })
 
-            --// Everything visible lives in here so hover can scale it as one piece,
-            --// while the button keeps its size and the row never reflows
             local ButtonVisual = New("Frame", {
                 AnchorPoint = Vector2.new(0.5, 0.5),
                 BackgroundTransparency = 1,
@@ -19573,14 +19625,11 @@ function Library:CreateWindow(WindowInfo)
                 Size = UDim2.fromScale(1, 1),
                 Parent = Button,
             })
-            --// Deliberately not in Library.Scales: that is the DPI scale, which would
-            --// overwrite this every time SetDPIScale runs
             local ButtonScale = New("UIScale", {
                 Scale = 1,
                 Parent = ButtonVisual,
             })
 
-            --// Two offset layers read as a soft shadow without needing an image
             local ButtonShadows = {}
             for Index = 1, 2 do
                 local Shadow = New("Frame", {
@@ -19603,7 +19652,6 @@ function Library:CreateWindow(WindowInfo)
             end
 
             local Chip = New("Frame", {
-                --// Lighter than MainColor so the active chip separates from the tab
                 BackgroundColor3 = function()
                     return Library:GetBetterColor(Library.Scheme.MainColor, 10)
                 end,
@@ -19625,8 +19673,6 @@ function Library:CreateWindow(WindowInfo)
                 Parent = Chip,
             })
 
-            --// Icon and label flow inside their own frame, so nothing else in the
-            --// chip is swept into the row by the list layout
             local ButtonContent = New("Frame", {
                 BackgroundTransparency = 1,
                 Size = UDim2.fromScale(1, 1),
@@ -19647,9 +19693,9 @@ function Library:CreateWindow(WindowInfo)
                     ImageColor3 = SubIcon.Custom and "WhiteColor" or "AccentColor",
                     ImageRectOffset = SubIcon.ImageRectOffset,
                     ImageRectSize = SubIcon.ImageRectSize,
-                    ImageTransparency = SUBTAB_IDLE_TRANSPARENCY,
+                    ImageTransparency = subtabIdleTransparency,
                     ScaleType = Enum.ScaleType.Fit,
-                    Size = UDim2.fromOffset(SUBTAB_ICON_SIZE, SUBTAB_ICON_SIZE),
+                    Size = UDim2.fromOffset(subtabIconSize, subtabIconSize),
                     Parent = ButtonContent,
                 })
             end
@@ -19659,7 +19705,7 @@ function Library:CreateWindow(WindowInfo)
                 Size = UDim2.fromOffset(TextWidth, 16),
                 Text = SubName,
                 TextSize = 15,
-                TextTransparency = SUBTAB_IDLE_TRANSPARENCY,
+                TextTransparency = subtabIdleTransparency,
                 TextXAlignment = Enum.TextXAlignment.Center,
                 Parent = ButtonContent,
             })
@@ -19766,10 +19812,8 @@ function Library:CreateWindow(WindowInfo)
             end
 
             function SubTab:Hover(Hovering)
-                --// The squash applies to the active sub tab too: hovering the chip you
-                --// are already on should still respond
-                TweenService:Create(ButtonScale, SUBTAB_HOVER_TWEEN, {
-                    Scale = Hovering and SUBTAB_HOVER_SCALE or 1,
+                TweenService:Create(ButtonScale, subtabHoverTween, {
+                    Scale = Hovering and subtabHoverScale or 1,
                 }):Play()
 
                 if Tab.ActiveSubTab == SubTab then
@@ -19784,15 +19828,15 @@ function Library:CreateWindow(WindowInfo)
                 }):Play()
                 for Index, Shadow in ButtonShadows do
                     TweenService:Create(Shadow, Library.TweenInfo, {
-                        BackgroundTransparency = Hovering and SUBTAB_SHADOW_TRANSPARENCY[Index] + 0.2 or 1,
+                        BackgroundTransparency = Hovering and subtabShadowTransparency[Index] + 0.2 or 1,
                     }):Play()
                 end
                 TweenService:Create(ButtonLabel, Library.TweenInfo, {
-                    TextTransparency = Hovering and 0.1 or SUBTAB_IDLE_TRANSPARENCY,
+                    TextTransparency = Hovering and 0.1 or subtabIdleTransparency,
                 }):Play()
                 if ButtonIcon then
                     TweenService:Create(ButtonIcon, Library.TweenInfo, {
-                        ImageTransparency = Hovering and 0.1 or SUBTAB_IDLE_TRANSPARENCY,
+                        ImageTransparency = Hovering and 0.1 or subtabIdleTransparency,
                     }):Play()
                 end
             end
@@ -19817,7 +19861,7 @@ function Library:CreateWindow(WindowInfo)
                 }):Play()
                 for Index, Shadow in ButtonShadows do
                     TweenService:Create(Shadow, Library.TweenInfo, {
-                        BackgroundTransparency = SUBTAB_SHADOW_TRANSPARENCY[Index],
+                        BackgroundTransparency = subtabShadowTransparency[Index],
                     }):Play()
                 end
                 TweenService:Create(ButtonLabel, Library.TweenInfo, {
@@ -19832,12 +19876,11 @@ function Library:CreateWindow(WindowInfo)
                     SubTab.SidebarEntry:SetActive(true)
                 end
 
-                --// Set before moving the bar: a deferred move re-checks it
                 Tab.ActiveSubTab = SubTab
                 MoveSubTabUnderline(Button)
 
                 SubTab:RefreshSides()
-                Library:PlayTabAnimation(SubCanvas, true, nil, SUB_TAB_SWIPE_FROM)
+                Library:PlayTabAnimation(SubCanvas, true, nil, subTabSwipeFrom)
 
                 if Library.Searching then
                     Library:UpdateSearch(Library.SearchText)
@@ -19860,11 +19903,11 @@ function Library:CreateWindow(WindowInfo)
                     }):Play()
                 end
                 TweenService:Create(ButtonLabel, Library.TweenInfo, {
-                    TextTransparency = SUBTAB_IDLE_TRANSPARENCY,
+                    TextTransparency = subtabIdleTransparency,
                 }):Play()
                 if ButtonIcon then
                     TweenService:Create(ButtonIcon, Library.TweenInfo, {
-                        ImageTransparency = SUBTAB_IDLE_TRANSPARENCY,
+                        ImageTransparency = subtabIdleTransparency,
                     }):Play()
                 end
 
@@ -19872,7 +19915,7 @@ function Library:CreateWindow(WindowInfo)
                     SubTab.SidebarEntry:SetActive(false)
                 end
 
-                Library:PlayTabAnimation(SubCanvas, false, nil, SUB_TAB_SWIPE_FROM)
+                Library:PlayTabAnimation(SubCanvas, false, nil, subTabSwipeFrom)
 
                 if Tab.ActiveSubTab == SubTab then
                     Tab.ActiveSubTab = nil
@@ -19886,7 +19929,6 @@ function Library:CreateWindow(WindowInfo)
                     SubTab.SidebarEntry:SetVisible(Visible)
                 end
 
-                --// Hiding a hovered button never fires MouseLeave
                 if not Visible then
                     ButtonScale.Scale = 1
                 end
@@ -19901,8 +19943,6 @@ function Library:CreateWindow(WindowInfo)
                         end
                     end
 
-                    --// Hiding is only left unresolved when none are visible. The bar
-                    --// has nothing to sit under, and the next Show snaps it back.
                     if not Tab.ActiveSubTab and SubTabUnderline then
                         SubTabUnderline.Visible = false
                     end
@@ -19948,7 +19988,6 @@ function Library:CreateWindow(WindowInfo)
                 if Tab.ActiveSubTab == SubTab then
                     Tab.ActiveSubTab = nil
 
-                    --// The button it was sitting under is gone
                     if SubTabUnderline then
                         SubTabUnderline.Visible = false
                     end
@@ -19969,7 +20008,6 @@ function Library:CreateWindow(WindowInfo)
 
             Tab.SubTabs[SubName] = SubTab
 
-            --// Mirror row in the sidebar, when the window asked for nested sub tabs
             SubTab.SidebarEntry = CreateSidebarEntry(SubTab, SubName, SubIcon)
 
             if not Tab.ActiveSubTab then
@@ -19985,6 +20023,10 @@ function Library:CreateWindow(WindowInfo)
             if Library.ActiveTab == Tab then
                 return
             end
+
+            TweenService:Create(TabButton, Library.TweenInfo, {
+                BackgroundTransparency = Hovering and 0.72 or 1,
+            }):Play()
 
             TweenService:Create(TabLabel, Library.TweenInfo, {
                 TextTransparency = Hovering and 0.25 or 0.5,
@@ -20023,10 +20065,8 @@ function Library:CreateWindow(WindowInfo)
                 }):Play()
             end
 
-            --// The header always names the open tab; the description is optional
             Window:ShowTabInfo(Name, Description)
 
-            --// Opening a tab opens its list, so the sidebar shows one tab's sub tabs
             if SidebarList then
                 Tab:SetExpanded(true)
             end
@@ -20035,6 +20075,7 @@ function Library:CreateWindow(WindowInfo)
             Tab:RefreshSides()
 
             Library.ActiveTab = Tab
+            Library.WindowFadeDirty = true
 
             if Library.Searching then
                 Library:UpdateSearch(Library.SearchText)
@@ -20062,7 +20103,6 @@ function Library:CreateWindow(WindowInfo)
                 }):Play()
             end
 
-            --// Collapse on the way out so only the open tab's sub tabs are listed
             if SidebarList then
                 Tab:SetExpanded(false)
             end
@@ -20071,10 +20111,10 @@ function Library:CreateWindow(WindowInfo)
             Window:HideTabInfo()
 
             Library.ActiveTab = nil
+            Library.WindowFadeDirty = true
         end
 
         function Tab:SetVisible(Visible: boolean)
-            --// The holder carries the nested list, so hide that rather than the button
             TabHolder.Visible = Visible
             TabButton.Visible = Visible
 
@@ -20085,7 +20125,6 @@ function Library:CreateWindow(WindowInfo)
 
         function Tab:SetOrder(NewOrder: number)
             Order = NewOrder
-            --// Order lives on the wrapper so the tab's sub-tab list moves with it
             TabHolder.LayoutOrder = Order
         end
 
@@ -20156,9 +20195,6 @@ function Library:CreateWindow(WindowInfo)
         TabButton.MouseLeave:Connect(function()
             Tab:Hover(false)
         end)
-        --// Clicking the tab that is already open collapses its sub tab list, and
-        --// expands it again. Tab:Show early returns on the open tab, so without this
-        --// the row is dead once you are on it and only the small chevron closes it
         TabButton.MouseButton1Click:Connect(function()
             if Library.ActiveTab == Tab and next(Tab.SubTabs) ~= nil then
                 Tab:ToggleExpanded()
@@ -20169,6 +20205,7 @@ function Library:CreateWindow(WindowInfo)
         end)
 
         Library.Tabs[Name] = Tab
+        table.insert(OrderedTabs, Tab)
 
         return Tab
     end
@@ -20438,7 +20475,6 @@ function Library:CreateWindow(WindowInfo)
             Order = NewOrder
             TabButton.LayoutOrder = Order
         end
-
         function Tab:RefreshSides() end
         function Tab:Resize() end
         function Tab:UpdateCorners() end
@@ -20447,6 +20483,10 @@ function Library:CreateWindow(WindowInfo)
             if Library.ActiveTab == Tab then
                 return
             end
+
+            TweenService:Create(TabButton, Library.TweenInfo, {
+                BackgroundTransparency = Hovering and 0.72 or 1,
+            }):Play()
 
             TweenService:Create(TabLabel, Library.TweenInfo, {
                 TextTransparency = Hovering and 0.25 or 0.5,
@@ -20489,7 +20529,6 @@ function Library:CreateWindow(WindowInfo)
 
             Library:PlayTabAnimation(TabCanvas, true)
 
-            --// The header always names the open tab; the description is optional
             Window:ShowTabInfo(Name, Description)
 
             Tab:RefreshSides()
@@ -20526,6 +20565,7 @@ function Library:CreateWindow(WindowInfo)
             Window:HideTabInfo()
 
             Library.ActiveTab = nil
+            Library.WindowFadeDirty = true
         end
 
         function Tab:SetVisible(Visible: boolean)
@@ -20553,6 +20593,7 @@ function Library:CreateWindow(WindowInfo)
         setmetatable(Tab, BaseGroupbox)
 
         Library.Tabs[Name] = Tab
+        table.insert(OrderedTabs, Tab)
 
         return Tab
     end
@@ -21034,39 +21075,131 @@ function Library:CreateWindow(WindowInfo)
         return Dialog
     end
 
-    local GuiProperties = { "BackgroundTransparency" }
-    local ImageProperties = { "BackgroundTransparency", "ImageTransparency" }
-    local TextProperties = { "BackgroundTransparency", "TextTransparency" }
-    local StrokeProperties = { "Transparency" }
+    local FadeSet
+    local FadeDriver = New("NumberValue", {
+        Name = "ObsidianFadeDriver",
+        Parent = ScreenGui,
+    })
 
-    local function FadeInstance(Desc, Properties)
-        local Cache = TransparencyCache[Desc]
-        if not Cache then
-            Cache = {}
-            TransparencyCache[Desc] = Cache
+    local function BuildFadeSet()
+        local Objects, Properties, Bases = {}, {}, {}
+
+        local function Add(Object, Property)
+            local Base = Object[Property]
+            if typeof(Base) ~= "number" then
+                return
+            end
+
+            Objects[#Objects + 1] = Object
+            Properties[#Properties + 1] = Property
+            Bases[#Bases + 1] = Base
         end
 
-        for _, Prop in Properties do
-            if not Library.Toggled then
-                Cache[Prop] = Desc[Prop]
-            end
+        local function Walk(Parent: Instance)
+            for _, Child in Parent:GetChildren() do
+                if Child:IsA("CanvasGroup") then
+                    if Child.Visible then
+                        Add(Child, "GroupTransparency")
+                    end
 
-            if Cache[Prop] ~= nil and Cache[Prop] ~= 1 then
-                TweenService:Create(Desc, Library.WindowAnimationInfo, {
-                    [Prop] = Library.Toggled and Cache[Prop] or 1,
-                }):Play()
+                    continue
+                end
+
+                if Child:IsA("GuiObject") then
+                    if not Child.Visible then
+                        continue
+                    end
+
+                    if Child:IsA("ImageLabel") or Child:IsA("ImageButton") then
+                        Add(Child, "BackgroundTransparency")
+                        Add(Child, "ImageTransparency")
+                    elseif Child:IsA("TextLabel") or Child:IsA("TextButton") or Child:IsA("TextBox") then
+                        Add(Child, "BackgroundTransparency")
+                        Add(Child, "TextTransparency")
+                    else
+                        Add(Child, "BackgroundTransparency")
+                    end
+
+                    Walk(Child)
+                elseif Child:IsA("UIStroke") then
+                    Add(Child, "Transparency")
+                end
             end
+        end
+
+        Walk(MainFrame)
+
+        FadeSet = { Objects = Objects, Properties = Properties, Bases = Bases }
+        Library.WindowFadeDirty = false
+    end
+
+    local function ApplyFade(Alpha: number)
+        if not FadeSet then
+            return
+        end
+
+        local Objects, Properties, Bases = FadeSet.Objects, FadeSet.Properties, FadeSet.Bases
+
+        for Index = 1, #Objects do
+            local Base = Bases[Index]
+            Objects[Index][Properties[Index]] = Base + (1 - Base) * Alpha
         end
     end
 
-    --// Which of the two shells is on screen depends on both the toggle and whether
-    --// the window is currently minimized to its pill
+    local function PrepareFadeSet(Showing: boolean)
+        if Showing then
+            if not FadeSet then
+                BuildFadeSet()
+            elseif Library.WindowFadeDirty then
+                ApplyFade(0)
+                BuildFadeSet()
+            end
+        elseif Library.WindowFadeDirty or not FadeSet then
+            ApplyFade(0)
+            BuildFadeSet()
+        end
+    end
+
+    local function RunWindowFade(Showing: boolean)
+        PrepareFadeSet(Showing)
+
+        local Animation = Library.WindowAnimationInfo
+        local Info = TweenInfo.new(math.max(0.05, Animation.Time), Animation.EasingStyle, Animation.EasingDirection)
+
+        local From = if Showing then 1 else 0
+        local To = if Showing then 0 else 1
+
+        FadeDriver.Value = From
+        ApplyFade(From)
+
+        local Connection = FadeDriver:GetPropertyChangedSignal("Value"):Connect(function()
+            ApplyFade(FadeDriver.Value)
+        end)
+
+        if PopScale then
+            PopScale.Scale = if Showing then 0.975 else 1
+            TweenService:Create(PopScale, Info, { Scale = if Showing then 1 else 0.975 }):Play()
+        end
+
+        local Tween = TweenService:Create(FadeDriver, Info, { Value = To })
+        Tween.Completed:Once(function()
+            if Connection.Connected then
+                Connection:Disconnect()
+            end
+
+            ApplyFade(To)
+        end)
+        Tween:Play()
+    end
+
     function ApplyWindowVisibility()
         MainFrame.Visible = Library.Toggled and not Minimized
 
         if MiniFrame then
             MiniFrame.Visible = Library.Toggled and Minimized
         end
+
+        SyncDecor()
     end
 
     function Window:Toggle(Value: boolean?)
@@ -21090,7 +21223,9 @@ function Library:CreateWindow(WindowInfo)
             Library.Toggled = not Library.Toggled
         end
 
-        if Library.Animations and Library.Animations.ToggleWindow == true then
+        local Animate = Library.Animations and Library.Animations.ToggleWindow == true and not Library.LowPower
+
+        if Animate then
             local FadeTime = Library.WindowAnimationInfo.Time
             Fading = true
 
@@ -21098,37 +21233,28 @@ function Library:CreateWindow(WindowInfo)
                 MainFrame.Visible = true
             end
 
-            if Library.Toggled then
-                FadeInstance(MainFrame, { "BackgroundTransparency" })
-                task.wait(FadeTime / 2)
+            if Minimized then
+                task.defer(function()
+                    ApplyWindowVisibility()
+                    Fading = false
+                end)
             else
-                task.delay(FadeTime / 2, FadeInstance, MainFrame, { "BackgroundTransparency" })
+                RunWindowFade(Library.Toggled)
+
+                task.delay(FadeTime, function()
+                    ApplyWindowVisibility()
+                    Fading = false
+                end)
             end
-
-            for _, Instance in MainFrame:GetDescendants() do
-                if Instance == TopBar then
-                    continue
-                end
-
-                if Instance:IsA("GuiObject") then
-                    local ClassName = Instance.ClassName
-                    if ClassName == "ImageLabel" or ClassName == "ImageButton" then
-                        FadeInstance(Instance, ImageProperties)
-                    elseif ClassName == "TextLabel" or ClassName == "TextBox" or ClassName == "TextButton" then
-                        FadeInstance(Instance, TextProperties)
-                    else
-                        FadeInstance(Instance, GuiProperties)
-                    end
-                elseif Instance.ClassName == "UIStroke" then
-                    FadeInstance(Instance, StrokeProperties)
-                end
-            end
-
-            task.delay(FadeTime, function()
-                ApplyWindowVisibility()
-                Fading = false
-            end)
         else
+            if FadeSet then
+                ApplyFade(Library.Toggled and 0 or 1)
+            end
+
+            if PopScale then
+                PopScale.Scale = 1
+            end
+
             ApplyWindowVisibility()
         end
 
@@ -21141,11 +21267,26 @@ function Library:CreateWindow(WindowInfo)
             Library.OriginalMouseIconEnabled = UserInputService.MouseIconEnabled
 
             pcall(function() RunService:UnbindFromRenderStep(ShowCursorBinding) end)
-            RunService:BindToRenderStep(ShowCursorBinding, Enum.RenderPriority.Last.Value, function()
-                UserInputService.MouseIconEnabled = not Library.ShowCustomCursor
 
-                Cursor.Position = UDim2.fromOffset(Mouse.X, Mouse.Y)
-                Cursor.Visible = Library.ShowCustomCursor
+            local LastMouse = Vector2.new(-1, -1)
+            local LastVisible
+
+            RunService:BindToRenderStep(ShowCursorBinding, Enum.RenderPriority.Last.Value, function()
+                local Wanted = Library.ShowCustomCursor
+
+                if Wanted ~= LastVisible then
+                    UserInputService.MouseIconEnabled = not Wanted
+                    Cursor.Visible = Wanted
+                    LastVisible = Wanted
+                end
+
+                if Wanted then
+                    local Position = Vector2.new(Mouse.X, Mouse.Y)
+                    if Position ~= LastMouse then
+                        Cursor.Position = UDim2.fromOffset(Position.X, Position.Y)
+                        LastMouse = Position
+                    end
+                end
 
                 if Library.Unloaded == true or not (Library.Toggled and ScreenGui and ScreenGui.Parent) then
                     RestoreMouseIcon()
@@ -21181,13 +21322,70 @@ function Library:CreateWindow(WindowInfo)
             if Input.KeyCode ~= WindowInfo.MinimizeKeybind then
                 return
             end
-            --// Never fire while the user is typing somewhere
             if UserInputService:GetFocusedTextBox() then
                 return
             end
 
             Window:ToggleMinimized()
         end))
+    end
+
+    Library:GiveSignal(UserInputService.InputBegan:Connect(function(Input: InputObject, Processed: boolean)
+        if Processed or Library.Unloaded or not Library.Toggled then
+            return
+        end
+
+        if Input.UserInputType ~= Enum.UserInputType.Keyboard then
+            return
+        end
+
+        if UserInputService:GetFocusedTextBox() then
+            return
+        end
+
+        if not (UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.RightControl)) then
+            return
+        end
+
+        if Input.KeyCode == Enum.KeyCode.F then
+            if SearchBox then
+                SearchBox:CaptureFocus()
+            end
+
+            return
+        end
+
+        local First, Last = Enum.KeyCode.One.Value, Enum.KeyCode.Nine.Value
+        local Index = Input.KeyCode.Value - First + 1
+
+        if Input.KeyCode.Value < First or Input.KeyCode.Value > Last then
+            return
+        end
+
+        local Target = OrderedTabs[Index]
+        if not Target or Target.Destroyed then
+            return
+        end
+
+        Target:Show()
+    end))
+
+    if WindowInfo.Minimizable then
+        local LastTitleClick = 0
+
+        TopBar.InputBegan:Connect(function(Input: InputObject)
+            if not IsClickInput(Input) then
+                return
+            end
+
+            local Now = os.clock()
+            if Now - LastTitleClick <= 0.28 then
+                LastTitleClick = 0
+                Window:ToggleMinimized()
+            else
+                LastTitleClick = Now
+            end
+        end)
     end
 
     if WindowInfo.EnableSidebarResize then
@@ -21325,14 +21523,12 @@ function Library:CreateWindow(WindowInfo)
         end
 
         if Input.KeyCode == Enum.KeyCode.Escape then
-            -- Releasing focus from a text input takes priority and never toggles the window --
             local FocusedBox = UserInputService:GetFocusedTextBox()
             if FocusedBox then
                 FocusedBox:ReleaseFocus()
                 return
             end
 
-            -- Dismiss the topmost dialog before closing any open menu --
             if Library.ActiveDialog and Library.ActiveDialog.OutsideClickDismiss ~= false then
                 Library.ActiveDialog:Dismiss()
                 return
@@ -21369,19 +21565,14 @@ function Library:CreateWindow(WindowInfo)
     Window.MainFrame = MainFrame
     Library.Window = Window
 
-    --// AutoMinimize: collapse the window to its pill once, right after it is built,
-    --// so a freshly executed script starts out of the way. Only meaningful when the
-    --// window can actually minimize (MiniFrame exists).
     if WindowInfo.AutoMinimize and WindowInfo.Minimizable then
         Window:SetMinimized(true)
     end
 
-    --// Glow stays opt-in: only build it when explicitly requested via config.
     if WindowInfo.Glow then
         Window:SetGlow(true)
     end
 
-    --// Soft shadow is on by default (low-risk polish). Disable with Shadow = false.
     if WindowInfo.Shadow ~= false then
         Window:SetShadow(true, {
             Transparency = WindowInfo.ShadowTransparency,
@@ -21830,8 +22021,8 @@ function Library:CreateLoading(LoadingInfo)
         end
 
         local RequiredHeight =
-              49 -- TopBar
-            + 48 -- Padding
+              49
+            + 48
             + InnerContent.UIListLayout.AbsoluteContentSize.Y
 
         Loading.WindowHeight = math.max(Loading.BaseWindowHeight, RequiredHeight)
@@ -21946,15 +22137,15 @@ function Library:CreateLoading(LoadingInfo)
 
         local HasButtons = ErrorButtonsHolder.Visible
         local RequiredHeight =
-              49                        -- TopBar
-            + 15                        -- Padding Top
-            + 18                        -- Title Height
-            + 6                         -- Padding between Title and Label
-            + ErrorY                    -- Label Height
-            + 15                        -- Padding between Label and Buttons
-            + (HasButtons and 48 or 0)  -- Buttons Area
+              49
+            + 15
+            + 18
+            + 6
+            + ErrorY
+            + 15
+            + (HasButtons and 48 or 0)
 
-        Loading.WindowErrorHeight = RequiredHeight -- math.max(Loading.WindowHeight, RequiredHeight)
+        Loading.WindowErrorHeight = RequiredHeight
     end
 
     function Loading:SetErrorMessage(Text)
@@ -22095,18 +22286,9 @@ function Library:CreateLoading(LoadingInfo)
     return Loading
 end
 
---// A small, non-resizable window shown when the running executor is one your
---// script does not support. It names the detected executor, states it is
---// unsupported, and lists information/instructions. Detection is via
---// identifyexecutor; you choose which executors to gate.
---//
---// Returns the screen object (with :Destroy()) when the executor is unsupported,
---// or nil when it is supported (nothing is shown). The footer defaults to the
---// footer of your normal window (Library.Footer).
 function Library:CreateUnsupportedScreen(Info)
     Info = Info or {}
 
-    --// Resolve the running executor's name
     local Executor = Info.Executor
     if not Executor and identifyexecutor then
         local Ok, Name = pcall(identifyexecutor)
@@ -22116,9 +22298,6 @@ function Library:CreateUnsupportedScreen(Info)
     end
     Executor = Executor or "Unknown"
 
-    --// Decide if this executor is unsupported. A Supported whitelist wins; else an
-    --// Unsupported blocklist; with neither list the screen always shows (the caller
-    --// already decided to gate). Matching is a case-insensitive substring test.
     local function Matches(List): boolean
         local Lower = string.lower(Executor)
         for _, Entry in List do
@@ -22144,10 +22323,6 @@ function Library:CreateUnsupportedScreen(Info)
 
     local Title = Info.Title or "Unsupported"
 
-    --// Built-in localisation for the gate's own copy. Each entry translates the
-    --// heading, the sub-line, the two default information points, and the
-    --// language dropdown's own label. A caller-supplied Info.Information is shown
-    --// verbatim (only the heading/sub-line re-translate on a language switch).
     local Languages = {
         {
             Name = "English",
@@ -22228,19 +22403,12 @@ function Library:CreateUnsupportedScreen(Info)
         table.insert(LangNames, Lang.Name)
     end
 
-    --// A caller-supplied Information overrides the localised default points; the
-    --// language switch then only re-translates the heading and sub-line.
     local CustomInformation = Info.Information
 
-    --// Build a real, locked-down Obsidian window (fixed size, non-resizable,
-    --// single-purpose) the same way the key-system window spawns, rather than a
-    --// hand-built ScreenGui. Footer defaults to the normal UI's footer.
     local Window = Library:CreateWindow({
         Title = Title,
         Icon = Info.Icon,
         Footer = Info.Footer ~= nil and Info.Footer or Library.Footer,
-        --// Chrome inherits from the real script so the gate matches its look;
-        --// colours come from the active Library.Scheme (set the theme first).
         Font = Info.Font,
         CornerRadius = Info.CornerRadius,
         Size = UDim2.fromOffset(660, 320),
@@ -22257,7 +22425,6 @@ function Library:CreateUnsupportedScreen(Info)
 
     local Tab = Window:AddTab({ Name = "Unsupported", Icon = "shield-alert" })
 
-    --// Heading: executor name + "not supported", plus the language picker
     local Heading = Tab:AddLeftGroupbox("Executor", "shield-alert")
     local HeadingLabel = Heading:AddLabel({ Text = "", DoesWrap = true })
     local SubtitleLabel = Heading:AddLabel({ Text = "", DoesWrap = true })
@@ -22267,7 +22434,6 @@ function Library:CreateUnsupportedScreen(Info)
         Default = 1,
     })
 
-    --// Information: the numbered points (localised default, or verbatim custom)
     local InfoBox = Tab:AddRightGroupbox("Information", "info")
     local DefaultInfoLabels = {}
     if CustomInformation then
@@ -22287,13 +22453,11 @@ function Library:CreateUnsupportedScreen(Info)
             end
         end
     else
-        --// Two localised points, retranslated when the language changes
         for Index = 1, 2 do
             DefaultInfoLabels[Index] = InfoBox:AddLabel({ Text = "", DoesWrap = true })
         end
     end
 
-    --// Apply a language to every localised string in the window
     local function ApplyLanguage(Name)
         local Lang = LangByName[Name] or Languages[1]
         HeadingLabel:SetText(string.format(Lang.Heading, Executor))
@@ -22375,7 +22539,6 @@ function Library:Unload()
 
     Library.Unloaded = true
 
-    --// Disconnect connections
     for Index = #Library.Signals, 1, -1 do
         local Connection = table.remove(Library.Signals, Index)
 
@@ -22384,7 +22547,6 @@ function Library:Unload()
         end
     end
 
-    --// Run Unload Callbacks
     for _ = 1, #Library.UnloadSignals do
         local Callback = table.remove(Library.UnloadSignals, 1)
 
@@ -22393,7 +22555,6 @@ function Library:Unload()
         end
     end
 
-    --// Destroy elements
     for Index = #Library.Tabs, 1, -1 do
         local Tab = table.remove(Library.Tabs, Index)
 
@@ -22418,7 +22579,6 @@ function Library:Unload()
         ScreenGui:Destroy()
     end
 
-    --// Clear tables
     table.clear(Library.Registry)
 
     table.clear(Options)
