@@ -2779,12 +2779,22 @@ end
 function Library:MakeResizable(UI: GuiObject, DragFrame: GuiObject, Callback: () -> ()?)
     local StartPos
     local FrameSize
+    local PendingSize
     local Dragging = false
     local Changed
     local InputBegan
     local InputChanged
 
     local function FlushLayout()
+        if PendingSize then
+            UI.Size = PendingSize
+            PendingSize = nil
+        end
+
+        if Library.Resizing then
+            return
+        end
+
         if not Callback then
             return
         end
@@ -2834,7 +2844,7 @@ function Library:MakeResizable(UI: GuiObject, DragFrame: GuiObject, Callback: ()
 
         if Dragging and IsHoverInput(Input) then
             local Delta = Input.Position - StartPos
-            UI.Size = UDim2.new(
+            PendingSize = UDim2.new(
                 FrameSize.X.Scale,
                 math.clamp(FrameSize.X.Offset + Delta.X, Library.MinSize.X, math.huge),
                 FrameSize.Y.Scale,
@@ -15325,6 +15335,7 @@ function Library:CreateWindow(WindowInfo)
     local DecorUpdates = {}
     local BoundDecorTargets = {}
     local DecorSyncing = false
+    local DecorKey = {}
     local OrderedTabs = {}
 
     local function SyncDecor()
@@ -15344,6 +15355,10 @@ function Library:CreateWindow(WindowInfo)
         DecorSyncing = false
     end
 
+    local function ScheduleDecor()
+        Library:NextFrame(DecorKey, SyncDecor)
+    end
+
     local function BindDecorTarget(Target: GuiObject?)
         if not Target or BoundDecorTargets[Target] then
             return
@@ -15351,10 +15366,10 @@ function Library:CreateWindow(WindowInfo)
 
         BoundDecorTargets[Target] = true
 
-        Library:GiveSignal(Target:GetPropertyChangedSignal("AbsolutePosition"):Connect(SyncDecor))
-        Library:GiveSignal(Target:GetPropertyChangedSignal("AbsoluteSize"):Connect(SyncDecor))
-        Library:GiveSignal(Target:GetPropertyChangedSignal("Visible"):Connect(SyncDecor))
-        Library:GiveSignal(Target.AncestryChanged:Connect(SyncDecor))
+        Library:GiveSignal(Target:GetPropertyChangedSignal("AbsolutePosition"):Connect(ScheduleDecor))
+        Library:GiveSignal(Target:GetPropertyChangedSignal("AbsoluteSize"):Connect(ScheduleDecor))
+        Library:GiveSignal(Target:GetPropertyChangedSignal("Visible"):Connect(ScheduleDecor))
+        Library:GiveSignal(Target.AncestryChanged:Connect(ScheduleDecor))
     end
 
     local MiniFrame
@@ -16407,8 +16422,8 @@ function Library:CreateWindow(WindowInfo)
             })
 
             Library:MakeResizable(MainFrame, ResizeButton, function()
-                for _, Tab in Library.Tabs do
-                    Tab:Resize(true)
+                if Library.ActiveTab then
+                    Library.ActiveTab:Resize(true)
                 end
             end)
         end
@@ -18166,7 +18181,7 @@ function Library:CreateWindow(WindowInfo)
         end
 
         function Tab:Resize(ResizeWarningBox: boolean?)
-            if ResizeWarningBox then
+            if ResizeWarningBox and WarningBoxHolder.Visible then
                 local MaximumSize = math.floor(TabContainer.AbsoluteSize.Y / 3.25)
                 local _, YText = Library:GetTextBounds(
                     WarningText.Text,
@@ -20531,7 +20546,7 @@ function Library:CreateWindow(WindowInfo)
 
             Window:ShowTabInfo(Name, Description)
 
-            Tab:RefreshSides()
+            Tab:Resize(true)
 
             Library.ActiveTab = Tab
 
@@ -21391,8 +21406,19 @@ function Library:CreateWindow(WindowInfo)
     if WindowInfo.EnableSidebarResize then
         local Threshold = (WindowInfo.MinSidebarWidth + WindowInfo.SidebarCompactWidth) * WindowInfo.SidebarCollapseThreshold
         local StartPos, StartWidth
+        local PendingWidth
         local Dragging = false
         local Changed
+
+        local function FlushSidebarWidth()
+            if PendingWidth == nil then
+                return
+            end
+
+            local Width = PendingWidth
+            PendingWidth = nil
+            Window:SetSidebarWidth(Width)
+        end
 
         local SidebarGrabber = New("TextButton", {
             AnchorPoint = Vector2.new(0.5, 0),
@@ -21461,15 +21487,14 @@ function Library:CreateWindow(WindowInfo)
                 local Width = StartWidth + Delta.X
 
                 if WindowInfo.DisableCompactingSnap then
-                    Window:SetSidebarWidth(Width)
-                    return
+                    PendingWidth = Width
+                elseif Width > Threshold then
+                    PendingWidth = math.max(Width, WindowInfo.MinSidebarWidth)
+                else
+                    PendingWidth = WindowInfo.SidebarCompactWidth
                 end
 
-                if Width > Threshold then
-                    Window:SetSidebarWidth(math.max(Width, WindowInfo.MinSidebarWidth))
-                else
-                    Window:SetSidebarWidth(WindowInfo.SidebarCompactWidth)
-                end
+                Library:NextFrame(DividerLine, FlushSidebarWidth)
             end
         end))
     end
