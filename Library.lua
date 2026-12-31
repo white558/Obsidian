@@ -6291,7 +6291,6 @@ local function AttachMenuCloseButton(Holder: GuiObject, OnClose: any, Style: any
     end)
 
     Meta.CloseButton = CloseButton
-    Holder.CloseButton = CloseButton
     return CloseButton
 end
 
@@ -6443,11 +6442,7 @@ function Library:AddDraggableMenu(Name: string, Options: any?)
     Meta.HeaderHeight = HeaderHeight
     Meta.TitleLabel = Label
     Meta.Container = Container
-    Holder.HeaderHeight = HeaderHeight
-    Holder.TitleLabel = Label
-    Holder.Container = Container
-
-    function Holder:SetTitle(Text: string)
+    Meta.SetTitle = function(Text: string)
         Label.Text = Text
     end
 
@@ -6464,6 +6459,13 @@ function Library:AddDraggableMenu(Name: string, Options: any?)
     end
 
     return Holder, Container
+end
+
+function Library:SetDraggableMenuTitle(Holder: any, Text: string)
+    local Meta = OverlayMeta[Holder]
+    if Meta and Meta.SetTitle then
+        Meta.SetTitle(Text)
+    end
 end
 
 function Library:AddDraggableImageButton(...)
