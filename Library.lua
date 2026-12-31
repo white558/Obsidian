@@ -15019,7 +15019,7 @@ do
                 end
             elseif LineStyle == "gradient" then
                 Line.BorderSizePixel = 0
-                Line.BackgroundColor3 = LabelDividerNormalizeColor(S.Color, "MainColor")
+                LabelDividerSetColor(Line, "BackgroundColor3", S.Color, "MainColor")
                 local Gradient = New("UIGradient", { Parent = Line })
                 if IsRight then
                     Gradient.Transparency = NumberSequence.new({
@@ -28833,7 +28833,7 @@ end
 
             New("UIListLayout", {
                 FillDirection = Enum.FillDirection.Horizontal,
-                HorizontalFlex = Enum.UIFlexAlignment.Center,
+                HorizontalFlex = Enum.UIFlexAlignment.SpaceAround,
                 Padding = UDim.new(0, 6),
                 SortOrder = Enum.SortOrder.LayoutOrder,
                 VerticalAlignment = Enum.VerticalAlignment.Center,
