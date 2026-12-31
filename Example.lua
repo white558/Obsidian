@@ -8,7 +8,7 @@ local SaveManager = loadstring(game:HttpGet(repo .. "addons/SaveManager.lua"))()
 local Options = Library.Options
 local Toggles = Library.Toggles
 
-Library.ForceCheckbox = false 
+Library.ForceCheckbox = false
 Library.ShowToggleFrameInKeybinds = true
 
 local Loading = Library:CreateLoading({
@@ -20,7 +20,7 @@ local Loading = Library:CreateLoading({
 Loading:SetMessage("Initializing...")
 Loading:SetDescription("Waiting for game to load...")
 task.wait(1)
- 
+
 Loading:SetCurrentStep(1)
 Loading:SetDescription("Loading configuration...")
 task.wait(1)
@@ -30,11 +30,11 @@ Loading:ShowSidebarPage(true)
 Loading.Sidebar:AddLabel("User: " .. game.Players.LocalPlayer.Name)
 Loading.Sidebar:AddLabel("Version: v1.0.0")
 task.wait(1)
- 
+
 Loading:SetCurrentStep(3)
 Loading:SetDescription("Ready to start!")
 task.wait(1)
- 
+
 Loading:SetCurrentStep(4)
 Loading:Continue()
 
@@ -102,7 +102,7 @@ LeftGroupBox:AddCheckbox("MyCheckbox", {
 
 	Default = true,
 	Disabled = false,
-	Visible = true, 
+	Visible = true,
 	Risky = false,
 
 	Callback = function(Value)
@@ -636,24 +636,24 @@ Tab3:AddButton("Test Dialog", function()
 			}
 		}
 	})
-	
+
 	Dialog:AddToggle("DisableSecondary", {
 		Text = "Disable Secondary Button",
 		Default = false,
-		Callback = function(value) 
-			Dialog:SetButtonDisabled("Secondary", value) 
+		Callback = function(value)
+			Dialog:SetButtonDisabled("Secondary", value)
 		end
 	})
-	
+
 	Dialog:AddInput("InputTest", {
 		Text = "Type something here:",
 		Callback = function(value) print("Typed:", value) end
 	})
-	
+
 	Dialog:AddToggle("SwapDeleteOrder", {
 		Text = "Send Delete to Right",
 		Default = false,
-		Callback = function(value) 
+		Callback = function(value)
 			Dialog:SetButtonOrder("Delete", value and 5 or 3)
 		end
 	})
@@ -671,9 +671,9 @@ GroupBox:AddToggle("EnableAudio", {
     Text = "Enable Audio",
     Default = false
 })
- 
+
 local AudioSettings = GroupBox:AddDependencyBox()
- 
+
 AudioSettings:AddSlider("Volume", {
     Text = "Volume",
     Default = 50,
@@ -681,7 +681,7 @@ AudioSettings:AddSlider("Volume", {
     Max = 100,
     Rounding = 0
 })
- 
+
 AudioSettings:SetupDependencies({
     { Toggles.EnableAudio, true },
 })
@@ -706,7 +706,7 @@ GroupBox:AddToggle("IsThisTheEnd", {
     Text = "Is this the end?",
     Default = false
 })
- 
+
 local NoThisIsntTheEnd = GroupBox:AddDependencyGroupbox()
 
 NoThisIsntTheEnd:AddLabel("No, this isn't the end!")
@@ -718,18 +718,18 @@ NoThisIsntTheEnd:AddButton("Click me, there's something special", function()
 		Icon = "triangle-alert",
 		Steps = 5,
 	})
-	
+
 	for i = 1, 5 do
 		Notification:ChangeStep(i)
 		Notification:ChangeDescription("Your CPU is on fire. Your PC will explode in: " .. (5 - i))
 		task.wait(1)
 	end
-	
+
 	Notification:Destroy()
 	Instance.new("Explosion", Library.LocalPlayer.Character.HumanoidRootPart).Position = Library.LocalPlayer.Character.HumanoidRootPart.Position
 	Library.LocalPlayer.Character.Humanoid.Health:BreakJoints()
 end)
- 
+
 NoThisIsntTheEnd:SetupDependencies({
     { Toggles.IsThisTheEnd, true },
 })
@@ -829,3 +829,599 @@ SaveManager:BuildConfigSection(Tabs.Settings)
 ThemeManager:AddThemeOptions(Tabs.Settings)
 
 SaveManager:LoadAutoloadConfig()
+
+-- ============================================================================
+-- OVERHAUL DEMOS
+-- ----------------------------------------------------------------------------
+-- Everything below demonstrates features added by the Obsidian overhaul.
+-- The existing calls above are untouched and keep working exactly as before.
+-- Every demo runs inside pcall / feature checks, so loading this file against
+-- an older library build never errors: missing APIs are skipped with a warn().
+-- Copy any block you like into your own script.
+-- ============================================================================
+
+local function Demo(Name, Callback)
+	local Ok, Err = pcall(Callback)
+	if not Ok then
+		warn(("[Example] %s skipped: %s"):format(Name, tostring(Err)))
+	end
+end
+
+local OverhaulTab = Window:AddTab("Overhaul", "sparkles", "New elements, icons and styling")
+
+local IconsGroup = OverhaulTab:AddLeftGroupbox("Icons", "sparkles")
+local StyleGroup = OverhaulTab:AddRightGroupbox("Styling", "palette")
+local NewElementsLeft = OverhaulTab:AddLeftGroupbox("New elements", "layout-grid")
+local NewElementsRight = OverhaulTab:AddRightGroupbox("More elements", "boxes")
+local FeatureGroup = OverhaulTab:AddRightGroupbox("Element features", "sliders-horizontal")
+
+-- ============================================================================
+-- 1. Button icons, checkbox icons, toggle knob icons
+-- ============================================================================
+
+-- Button with a left icon. `Icon` accepts a lucide name, a numeric asset id,
+-- "rbxassetid://...", "rbxasset://...", "content://..." or "rbxthumb://...".
+Demo("Button left icon", function()
+	IconsGroup:AddButton({
+		Text = "Teleport to spawn",
+		Icon = "map-pin",
+		IconSide = "Left",
+		IconColor = "AccentColor",
+		IconSize = 16,
+		IconSpacing = 6,
+		Func = function()
+			print("[overhaul] teleported!")
+		end,
+	})
+end)
+
+-- Right-side icon using a custom asset id, plus the chainable setters.
+Demo("Button icon setters", function()
+	local SideButton = IconsGroup:AddButton({
+		Text = "Custom asset icon",
+		Icon = 95816097006870,
+		IconSide = "Right",
+		Func = function()
+			print("[overhaul] asset icon clicked")
+		end,
+	})
+
+	SideButton:SetIcon("star"):SetIconSide("Left"):SetIconColor("AccentColor"):SetIconSize(14)
+
+	-- Row where each cell carries its own icon:
+	local Row = IconsGroup:AddButton({ Text = "Reset", Icon = "rotate-ccw", Func = function() end })
+	Row:AddButton({ Text = "Apply", Icon = "check", IconSide = "Right", Func = function() end })
+end)
+
+-- Checkbox: the custom icon replaces the checkmark when checked.
+Demo("Checkbox icons", function()
+	IconsGroup:AddCheckbox("OverhaulFavorite", {
+		Text = "Favorite (heart replaces the checkmark)",
+		Icon = "heart", -- alias of CheckedIcon
+		UncheckedIcon = "heart-off",
+		IconColor = "AccentColor",
+		UncheckedIconColor = "FontColor",
+		IconSize = 12,
+		UncheckedIconTransparency = 0.5,
+		Default = true,
+		Callback = function(Value)
+			print("[overhaul] favorite:", Value)
+		end,
+	})
+
+	IconsGroup:AddCheckbox("OverhaulAssetCheck", {
+		Text = "Custom asset icon when checked",
+		Icon = 95816097006870,
+		UncheckedIcon = "circle",
+	})
+
+	local DynamicCheck = IconsGroup:AddCheckbox("OverhaulDynamicCheck", { Text = "Dynamic checkbox icons", Default = false })
+	DynamicCheck:SetIcon("star", { UncheckedIcon = "star-off", IconColor = "AccentColor" })
+	DynamicCheck:SetCheckedIcon("heart"):SetIconRotation(15)
+end)
+
+-- Toggle switch with an optional knob icon.
+Demo("Toggle knob icon", function()
+	IconsGroup:AddToggle("OverhaulKnobToggle", {
+		Text = "Auto-farm (knob icon)",
+		Icon = "sparkles",
+		IconColor = "BackgroundColor",
+		Default = true,
+		Callback = function(Value)
+			print("[overhaul] auto-farm:", Value)
+		end,
+	})
+end)
+
+-- ============================================================================
+-- 2. Styling: per-instance Info.Style and global Library:SetStyle
+-- ============================================================================
+
+-- Per-instance style overrides: pass a `Style` table on any element that
+-- consumes the design tokens (Button, Checkbox, Toggle, Input, Slider, ...).
+Demo("Per-instance Style", function()
+	StyleGroup:AddButton({
+		Text = "Styled button",
+		Icon = "wand-sparkles",
+		IconSide = "Left",
+		Style = { Height = 28, CornerRadius = 8, TextSize = 15, Background = "AccentColor" },
+		Func = function()
+			print("[overhaul] styled button clicked")
+		end,
+	})
+
+	StyleGroup:AddSlider("OverhaulStyledSlider", {
+		Text = "Styled slider",
+		Default = 40,
+		Min = 0,
+		Max = 100,
+		Rounding = 0,
+		Style = { BarHeight = 18, BallSize = 16, TrackFrom = "AccentColor" },
+	})
+end)
+
+-- Global token tweaks: restyle every instance of a kind at once. Colors may be
+-- scheme keys ("AccentColor") or Color3 values.
+Demo("Global Library:SetStyle", function()
+	Library:SetStyle("Button", { CornerRadius = 10, IconSize = 18 })
+	Library:SetStyle("Checkbox", { CornerRadius = 6, CheckIconSize = 12 })
+	Library:SetStyle("Slider", { BarHeight = 16 })
+
+	-- Read / revert overrides again when you want to:
+	-- Library:GetStyle("Button")
+	-- Library:ResetStyle("Button")   -- nil resets every kind
+end)
+
+-- Label and Divider gained options too.
+Demo("Label and Divider styles", function()
+	local BadgeLabel = StyleGroup:AddLabel({
+		Text = "Status: Ready",
+		Icon = "circle-check",
+		IconColor = "AccentColor",
+		Alignment = "Left",
+	})
+	BadgeLabel:SetBadge("NEW")
+
+	StyleGroup:AddDivider({
+		Title = "Appearance",
+		Alignment = "left",
+		LineStyle = "gradient", -- "solid" | "dashed" | "gradient"
+		Color = "AccentColor",
+		Icon = "settings",
+	})
+end)
+
+-- ============================================================================
+-- 3. New elements (extras A + B): ProgressBar, ButtonGrid, TextArea,
+--    Callout, KeyValue, Segmented, Stepper
+-- ============================================================================
+
+Demo("ProgressBar", function()
+	local Bar = NewElementsLeft:AddProgressBar("OverhaulProgress", {
+		Text = "Loading map",
+		Value = 0,
+		Min = 0,
+		Max = 100,
+		ShowValue = true,
+		Height = 8,
+		Animated = true,
+	})
+	Bar:SetValue(40)
+end)
+
+Demo("ButtonGrid", function()
+	local Grid = NewElementsLeft:AddButtonGrid("OverhaulQuickTiles", {
+		Columns = 2,
+		Items = {
+			{ Text = "Teleport", Icon = "map-pin", Tooltip = "Go to base", Callback = function() end },
+			{ Text = "Copy link", Icon = "copy", Callback = function() end },
+			{ Text = "Delete save", Icon = "trash-2", Risky = true, Callback = function() end },
+		},
+	})
+	Grid:AddItem({ Text = "Reload", Icon = "refresh-cw", Callback = function() end })
+end)
+
+Demo("TextArea", function()
+	NewElementsLeft:AddTextArea("OverhaulNotes", {
+		Text = "Notes",
+		Placeholder = "Type here...",
+		Lines = 3, -- 0 = auto-grow with content
+		MaxLength = 500,
+		Finished = true, -- Callback fires on blur
+		Changed = function(Value)
+			print("[overhaul] notes:", Value)
+		end,
+	})
+end)
+
+Demo("Callout", function()
+	local Card = NewElementsLeft:AddCallout({
+		Title = "Heads up",
+		Description = "This feature may be flagged on some games.",
+		Icon = "triangle-alert",
+		Variant = "Warning", -- Info | Success | Warning | Error | Accent
+		Dismiss = true,
+		Actions = {
+			{ Text = "Docs", Callback = function() print("[overhaul] docs") end },
+			{ Text = "Enable", Variant = "Primary", Callback = function() end },
+		},
+	})
+	Card:SetTitle("Heads up!")
+end)
+
+Demo("KeyValue", function()
+	local Stats = NewElementsLeft:AddKeyValue("OverhaulSession", {
+		Text = "Session",
+		Rows = { { Key = "User", Value = "Fighter" }, { Key = "Ping", Value = "42 ms" } },
+		Copyable = true,
+	})
+	Stats:Set("Ping", "38 ms")
+end)
+
+Demo("Segmented", function()
+	NewElementsLeft:AddSegmented("OverhaulQuality", {
+		Text = "Quality",
+		Values = { "Low", "Medium", "High" },
+		Default = "Medium",
+		Icons = { Low = "feather", High = "sparkles" },
+		Callback = function(Value)
+			print("[overhaul] quality:", Value)
+		end,
+	})
+end)
+
+Demo("Stepper", function()
+	NewElementsLeft:AddStepper("OverhaulCount", {
+		Text = "Count",
+		Default = 1,
+		Min = 0,
+		Max = 100,
+		Step = 1,
+		Suffix = "x",
+		Callback = function(Value)
+			print("[overhaul] count:", Value)
+		end,
+	})
+end)
+
+-- ============================================================================
+-- 4. New elements (extras C + D + E): Snippet, SwatchGrid, RadioGroup,
+--    LogViewer, Section, ListBox, Sparkline, TagInput, ImageGallery
+-- ============================================================================
+
+Demo("Snippet", function()
+	local Box = NewElementsRight:AddSnippet("OverhaulLoader", {
+		Text = "Loader",
+		Value = "loadstring(game:HttpGet('https://example.com/script.lua'))()",
+		Copyable = true,
+		MaxLines = 4,
+	})
+	Box:SetText("Loader v2")
+end)
+
+Demo("SwatchGrid", function()
+	local Palette = NewElementsRight:AddSwatchGrid("OverhaulPalette", {
+		Text = "Palette",
+		Values = { { Name = "Purple", Color = Color3.fromRGB(125, 85, 255) }, "AccentColor", Color3.new(1, 0, 0) },
+		Columns = 6,
+		Selected = 1,
+		Callback = function(Index, Color, Name)
+			print("[overhaul] swatch:", Index, Color, Name)
+		end,
+	})
+	Palette:Select(2)
+end)
+
+Demo("RadioGroup", function()
+	NewElementsRight:AddRadioGroup("OverhaulMode", {
+		Text = "Mode",
+		Values = { "Safe", "Normal", "Legit" },
+		Default = "Safe",
+		Callback = function(Value)
+			print("[overhaul] mode:", Value)
+		end,
+	})
+end)
+
+Demo("LogViewer", function()
+	local Log = NewElementsRight:AddLogViewer({
+		Text = "Output",
+		Height = 120,
+		MaxLines = 100,
+		Timestamps = true,
+		Copyable = true,
+	})
+	Log:Log("script loaded", "Info")
+	Log:LogLines({ { "hook attached", "Success" }, { "lag detected", "Warning" }, { "boom", "Error" } })
+end)
+
+-- A Section is a collapsible groupbox: add child elements to it like you would
+-- on any groupbox.
+Demo("Section", function()
+	local Advanced = NewElementsRight:AddSection({
+		Title = "Advanced",
+		Icon = "sliders-horizontal",
+		Collapsed = true,
+	})
+	Advanced:AddToggle("OverhaulAdvancedToggle", { Text = "Advanced toggle", Default = false })
+	Advanced:AddSlider("OverhaulAdvancedSlider", { Text = "Intensity", Default = 50, Min = 0, Max = 100 })
+end)
+
+Demo("ListBox", function()
+	NewElementsRight:AddListBox("OverhaulTargets", {
+		Text = "Targets",
+		Values = { "Alpha", "Bravo", "Charlie" },
+		Default = "Bravo",
+		Searchable = true,
+		Height = 132,
+		Icons = { Alpha = "user", Bravo = "shield", Charlie = "swords" },
+		Callback = function(Selected)
+			print("[overhaul] selected:", Selected)
+		end,
+	})
+
+	NewElementsRight:AddListBox("OverhaulFeatures", {
+		Text = "Features",
+		Values = { esp = "ESP", aim = "Aimbot", fps = "FPS Boost" },
+		Default = { esp = true },
+		Multi = true,
+		Height = 110,
+		Changed = function(Values)
+			print("[overhaul] features:", next(Values) and Values.esp, Values.aim, Values.fps)
+		end,
+	})
+end)
+
+Demo("Sparkline", function()
+	local Spark = NewElementsLeft:AddSparkline({
+		Text = "FPS",
+		Height = 40,
+		MaxPoints = 60,
+		Min = 0,
+		Max = 120,
+		Color = "AccentColor",
+		Color2 = "BlueColor",
+	})
+	Spark:SetValues({ 55, 58, 61, 60, 62 })
+	Spark:Push(64)
+end)
+
+Demo("TagInput", function()
+	local Tags = NewElementsLeft:AddTagInput("OverhaulTags", {
+		Text = "Tags",
+		Default = { "esp", "aimbot" },
+		Placeholder = "Add tag & press Enter",
+		MaxTags = 12,
+		Callback = function(List)
+			print("[overhaul] tags:", table.concat(List, ", "))
+		end,
+	})
+	Tags:AddTag("speed")
+end)
+
+Demo("ImageGallery", function()
+	local Gallery = NewElementsRight:AddGallery("OverhaulScreens", {
+		Images = {
+			{ Image = 95816097006870, Caption = "Preview" },
+			{ Image = "rbxassetid://5608321996", Caption = "Clip" },
+		},
+		Height = 180,
+		AutoPlay = false,
+		Interval = 3,
+		ShowArrows = true,
+		ShowDots = true,
+	})
+	Gallery:GoTo(1)
+end)
+
+-- ============================================================================
+-- 5. New features on existing elements
+-- ============================================================================
+
+-- Slider: ticks, step snapping and a value input box (type a number / click).
+Demo("Slider ticks and value box", function()
+	FeatureGroup:AddSlider("OverhaulFov", {
+		Text = "Field of view",
+		Default = 70,
+		Min = 40,
+		Max = 120,
+		Rounding = 0,
+		Step = 5,
+		ShowTicks = true,
+		TickLabels = true,
+		ShowValueBox = "onclick", -- "rightclick" | "onclick" | "always" | "none"
+		ResetOnDoubleClick = true,
+		Suffix = "°",
+		TrackFrom = "AccentColor",
+		TrackTo = "OutlineColor",
+		Callback = function(Value)
+			print("[overhaul] fov:", Value)
+		end,
+	})
+end)
+
+-- Range slider: two handles, Callback receives (Low, High).
+Demo("RangeSlider", function()
+	FeatureGroup:AddRangeSlider("OverhaulFpsRange", {
+		Text = "Edit range",
+		Min = 0,
+		Max = 240,
+		Rounding = 0,
+		Step = 10,
+		Default = { 30, 120 },
+		ShowTicks = true,
+		TickLabels = true,
+		Suffix = "fps",
+		Callback = function(Low, High)
+			print("[overhaul] range:", Low, High)
+		end,
+	})
+end)
+
+-- Dropdown: chips, clear button, keyboard navigation and rich rows.
+Demo("Dropdown chips and keyboard", function()
+	FeatureGroup:AddDropdown("OverhaulChips", {
+		Text = "Targets",
+		Multi = true,
+		AllowNull = true,
+		Searchable = true,
+		KeyboardNavigation = true,
+		ShowChips = true,
+		ClearButton = true,
+		Placeholder = "Pick targets",
+		Values = { Alpha = "Alpha Team", Beta = "Beta Team", Gamma = "Gamma Team" },
+		ValueDescriptions = { Alpha = "Members of alpha squad" },
+		ValueTooltips = { Beta = "Beta squad (tooltip in expanded panel)" },
+		ValueIcons = { Alpha = "angry" },
+		MaxSelected = 2,
+		EmptyText = "Nothing matches",
+		Callback = function(Value)
+			print("[overhaul] targets:", Value)
+		end,
+	})
+end)
+
+-- Input: in-box icon, clear button, character counter and numeric validation.
+Demo("Input icon and clear", function()
+	FeatureGroup:AddInput("OverhaulPort", {
+		Text = "Port",
+		Default = "8080",
+		Placeholder = "1-65535",
+		Numeric = true,
+		Integer = true,
+		Min = 1,
+		Max = 65535,
+		Clamp = true,
+		MaxLength = 5,
+		Finished = true, -- commit on Enter and on blur
+		Icon = "network",
+		ClearButton = true,
+		ShowCharacterCount = true,
+	})
+end)
+
+-- PriorityDropdown: priority colors, labels, display modes and keyboard moves.
+Demo("PriorityDropdown features", function()
+	local Priority = FeatureGroup:AddPriorityDropdown("OverhaulPriority", {
+		Text = "Target Priority",
+		Values = { "Sniper", "Medic", "Heavy", "Scout" },
+		Default = { "Medic", "Sniper" },
+		DisplayMode = "top", -- "top" | "count" | "list"
+		PriorityColors = true,
+		PriorityLabels = { "Highest", "High", "Medium", "Low" },
+		Searchable = true,
+		Expandable = true,
+		Callback = function(Order)
+			print("[overhaul] priority:", table.concat(Order, ", "))
+		end,
+	})
+	Priority:MoveUp("Scout")
+end)
+
+-- ============================================================================
+-- 6. ThemeManager: new features
+-- ============================================================================
+
+Demo("ThemeManager features", function()
+	ThemeManager:OnThemeChanged(function(Info)
+		print("[overhaul] theme changed:", Info.Name)
+	end)
+
+	ThemeManager:RegisterTheme("Overhaul Brand", { Colors = { AccentColor = "#7d55ff" } }, { Category = "Dark" })
+
+	-- More things you can call (see docs/addons.md):
+	-- ThemeManager:ApplyTheme("Catppuccin Latte")            -- 50 built-in themes
+	-- ThemeManager:SetMode("Auto", { DayTheme = "GitHub Light", NightTheme = "Default" })
+	-- ThemeManager:SaveCustomTheme("My Theme")
+	-- ThemeManager:ExportTheme("My Theme", { Format = "palette" })
+	-- ThemeManager:RandomTheme({ Source = "Light" })
+end)
+
+-- ============================================================================
+-- 7. New addons (each optional, loaded in its own pcall)
+-- ============================================================================
+
+local OverhaulAddonFiles = {
+	{ "CommandPalette", "addons/CommandPalette.lua" },
+	{ "LayoutManager", "addons/LayoutManager.lua" },
+	{ "HelpCenter", "addons/HelpCenter.lua" },
+	{ "UpdateChecker", "addons/UpdateChecker.lua" },
+	{ "QuickActions", "addons/QuickActions.lua" },
+}
+
+local OverhaulAddons = {}
+
+for _, Entry in ipairs(OverhaulAddonFiles) do
+	local Ok, Addon = pcall(function()
+		return loadstring(game:HttpGet(repo .. Entry[2]))()
+	end)
+	if Ok and type(Addon) == "table" then
+		OverhaulAddons[Entry[1]] = Addon
+	else
+		warn(("[Example] addon %s is not available: %s"):format(Entry[1], tostring(Addon)))
+	end
+end
+
+-- Ctrl+K command palette indexing every tab, element and your own commands.
+Demo("CommandPalette", function()
+	local CommandPalette = OverhaulAddons.CommandPalette
+	CommandPalette:SetLibrary(Library)
+	CommandPalette:Bind("K", { "Ctrl" })
+	CommandPalette:AddCommand({
+		Name = "Unload UI",
+		Icon = "power",
+		Keywords = "exit quit close",
+		Callback = function()
+			Library:Unload()
+		end,
+	})
+	CommandPalette:Build(Tabs.Settings)
+end)
+
+-- Window layout presets (size, position, sidebar, active tab) + snap templates.
+Demo("LayoutManager", function()
+	local LayoutManager = OverhaulAddons.LayoutManager
+	LayoutManager:SetLibrary(Library)
+	LayoutManager:SetFolder("Obsidian/layouts")
+	LayoutManager:EnablePersistence("last")
+	LayoutManager:BuildSection(Tabs.Settings)
+end)
+
+-- F1 in-UI help modal with auto-generated pages for your tabs and elements.
+Demo("HelpCenter", function()
+	local HelpCenter = OverhaulAddons.HelpCenter
+	HelpCenter:SetLibrary(Library)
+	HelpCenter:Bind("F1")
+	HelpCenter:AddPage({
+		Title = "My script",
+		Icon = "book-open",
+		Content = "# My script\n- Press F1 for help",
+	})
+	HelpCenter:BuildSection(Tabs.Settings)
+end)
+
+-- Non-blocking update check against a remote Library.lua version.
+Demo("UpdateChecker", function()
+	local UpdateChecker = OverhaulAddons.UpdateChecker
+	UpdateChecker:SetLibrary(Library)
+	UpdateChecker:Check({ Url = repo .. "Library.lua", Silent = true })
+	UpdateChecker:BuildSection(Tabs.Settings)
+end)
+
+-- Reusable actions: pinned buttons plus an optional floating action bar.
+Demo("QuickActions", function()
+	local QuickActions = OverhaulAddons.QuickActions
+	QuickActions:SetLibrary(Library)
+	QuickActions:Add({
+		Text = "Copy JobId",
+		Icon = "hash",
+		Hotkey = "F6",
+		Category = "Utility",
+		Callback = function()
+			if setclipboard then
+				setclipboard(tostring(game.JobId))
+			end
+		end,
+	})
+	QuickActions:BuildSection(Tabs.Settings)
+end)

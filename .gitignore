@@ -1,0 +1,11 @@
+node_modules/
+tools/bin/
+
+src/
+tools/
+tests/
+docs/
+package.json
+package-lock.json
+README-tests.md
+Non-Modified-Library.lua
