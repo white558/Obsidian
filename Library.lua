@@ -9666,17 +9666,22 @@ do
             ["MB1"] = Enum.UserInputType.MouseButton1,
             ["MB2"] = Enum.UserInputType.MouseButton2,
             ["MB3"] = Enum.UserInputType.MouseButton3,
-            ["MB4"] = Enum.UserInputType.MouseButton4,
-            ["MB5"] = Enum.UserInputType.MouseButton5,
         }
 
         local SpecialKeysInput = {
             [Enum.UserInputType.MouseButton1] = "MB1",
             [Enum.UserInputType.MouseButton2] = "MB2",
             [Enum.UserInputType.MouseButton3] = "MB3",
-            [Enum.UserInputType.MouseButton4] = "MB4",
-            [Enum.UserInputType.MouseButton5] = "MB5",
         }
+
+        for Index = 4, 5 do
+            local Name = "MouseButton" .. Index
+            local InputType = (Enum.UserInputType :: any)[Name]
+            if InputType ~= nil then
+                SpecialKeys["MB" .. Index] = InputType
+                SpecialKeysInput[InputType] = "MB" .. Index
+            end
+        end
 
         local Modifiers = {
             ["LAlt"] = Enum.KeyCode.LeftAlt,
