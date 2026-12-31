@@ -9675,11 +9675,13 @@ do
         }
 
         for Index = 4, 5 do
-            local Name = "MouseButton" .. Index
-            local InputType = (Enum.UserInputType :: any)[Name]
-            if InputType ~= nil then
-                SpecialKeys["MB" .. Index] = InputType
-                SpecialKeysInput[InputType] = "MB" .. Index
+            local Ok, InputType = pcall(function()
+                return (Enum.UserInputType :: any)["MouseButton" .. Index]
+            end)
+            if Ok and InputType ~= nil then
+                local Name = "MB" .. Index
+                SpecialKeys[Name] = InputType
+                SpecialKeysInput[InputType] = Name
             end
         end
 
