@@ -6216,12 +6216,24 @@ function Library:AddDraggableButton(...)
     return DraggableButton
 end
 
+local OverlayMeta = setmetatable({}, { __mode = "k" })
+
+local function OverlayInfo(Instance: any): { [string]: any }
+    local Info = OverlayMeta[Instance]
+    if Info == nil then
+        Info = {}
+        OverlayMeta[Instance] = Info
+    end
+    return Info
+end
+
 local function AttachMenuCloseButton(Holder: GuiObject, OnClose: any, Style: any?)
-    if Holder.CloseButton then
-        return Holder.CloseButton
+    local Meta = OverlayInfo(Holder)
+    if Meta.CloseButton then
+        return Meta.CloseButton
     end
 
-    local HeaderHeight = tonumber(Holder.HeaderHeight) or 34
+    local HeaderHeight = tonumber(Meta.HeaderHeight) or 34
     local ButtonSize = tonumber(typeof(Style) == "table" and Style.CloseButtonSize) or 20
     local CloseIcon = Library:GetIcon("x")
 
@@ -6278,6 +6290,7 @@ local function AttachMenuCloseButton(Holder: GuiObject, OnClose: any, Style: any
         end
     end)
 
+    Meta.CloseButton = CloseButton
     Holder.CloseButton = CloseButton
     return CloseButton
 end
@@ -6292,7 +6305,8 @@ local function EnhanceKeybindDrawer(Frame: GuiObject, Container: GuiObject?)
     end
     Frame.ZIndex = 250
 
-    if Frame.CloseButton == nil then
+    local Meta = OverlayInfo(Frame)
+    if Meta.CloseButton == nil then
         AttachMenuCloseButton(Frame, function()
             if typeof(Library.SetKeybindsVisible) == "function" then
                 Library:SetKeybindsVisible(false)
@@ -6306,7 +6320,7 @@ local function EnhanceKeybindDrawer(Frame: GuiObject, Container: GuiObject?)
         return
     end
 
-    local HeaderHeight = tonumber(Frame.HeaderHeight) or 34
+    local HeaderHeight = tonumber(Meta.HeaderHeight) or 34
     Container.Position = UDim2.fromOffset(0, HeaderHeight)
     Container.Size = UDim2.new(1, 0, 0, 0)
     Container.AutomaticSize = Enum.AutomaticSize.Y
@@ -6425,6 +6439,10 @@ function Library:AddDraggableMenu(Name: string, Options: any?)
         Parent = Container,
     })
 
+    local Meta = OverlayInfo(Holder)
+    Meta.HeaderHeight = HeaderHeight
+    Meta.TitleLabel = Label
+    Meta.Container = Container
     Holder.HeaderHeight = HeaderHeight
     Holder.TitleLabel = Label
     Holder.Container = Container
