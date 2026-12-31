@@ -16013,15 +16013,18 @@ do
             IconImage.Visible = true
             IconImage.Size = Metrics.Size
             IconImage.AnchorPoint = Vector2.new(Metrics.Side == "Left" and 0 or 1, 0.5)
-            IconImage.Position = Metrics.Side == "Left" and UDim2.new(0, Metrics.Offset, 0.5, 0)
-                or UDim2.new(1, -Metrics.Offset, 0.5, 0)
 
             Library:ApplyLucideIcon(IconImage, Data, Button.IconRotation or 0)
             ApplyButtonIconColor(Button)
 
             local Reserve = Metrics.Offset + Metrics.Px + Metrics.Spacing
-            Padding.PaddingLeft = UDim.new(0, Metrics.Side == "Left" and Reserve or BasePadding)
-            Padding.PaddingRight = UDim.new(0, Metrics.Side == "Right" and Reserve or BasePadding)
+            local PadLeft = Metrics.Side == "Left" and Reserve or BasePadding
+            local PadRight = Metrics.Side == "Right" and Reserve or BasePadding
+            Padding.PaddingLeft = UDim.new(0, PadLeft)
+            Padding.PaddingRight = UDim.new(0, PadRight)
+
+            IconImage.Position = Metrics.Side == "Left" and UDim2.new(0, Metrics.Offset - PadLeft, 0.5, 0)
+                or UDim2.new(1, PadRight - Metrics.Offset, 0.5, 0)
         end
 
         local function TweenButtonIcon(Button, Target)
@@ -17493,6 +17496,9 @@ do
             BoxHeight = Lines * (BoxTextSize + 4) + 8
         end
 
+        local BoxY = LabelHeight + LabelGap
+        local BoxCenterY = BoxY + BoxHeight / 2
+
         local TextScaled = Info.TextScaled
         if TextScaled == nil then
             TextScaled = S.TextScaled
@@ -17739,10 +17745,18 @@ do
                 Left = Left + IconSize + IconGap
             end
 
-            local Right = PadRight
+            local ClearReserve = 0
             if ClearButton and ClearButton.Visible then
-                Right = Right + ClearButtonSize + 4
+                ClearReserve = ClearButtonSize + 4
             end
+
+            local CounterReserve = 0
+            if Counter and Counter.Visible then
+                CounterReserve = math.ceil(#Counter.Text * CounterTextSize * 0.62) + 6
+                Counter.Position = UDim2.new(1, -(PadRight + ClearReserve), 0, BoxCenterY)
+            end
+
+            local Right = PadRight + ClearReserve + CounterReserve
 
             BoxPadding.PaddingLeft = UDim.new(0, Left)
             BoxPadding.PaddingRight = UDim.new(0, Right)
@@ -17757,10 +17771,11 @@ do
                 AnchorPoint = Vector2.new(0, 0.5),
                 BackgroundTransparency = 1,
                 ImageColor3 = Input.IconColor,
-                Position = UDim2.new(0, PadLeft, 0.5, 0),
+                Position = UDim2.new(0, PadLeft, 0, BoxCenterY),
                 Size = UDim2.new(0, IconSize, 0, IconSize),
                 Visible = false,
-                Parent = Box,
+                ZIndex = 2,
+                Parent = Holder,
             })
 
             return IconLabel
@@ -17789,6 +17804,7 @@ do
             else
                 Counter.Text = tostring(Length)
             end
+            UpdateBoxPadding()
         end
 
         if Input.Icon ~= nil then
@@ -17810,10 +17826,11 @@ do
                     AutoButtonColor = false,
                     BackgroundTransparency = 1,
                     ImageColor3 = ClearButtonColor,
-                    Position = UDim2.new(1, -PadRight, 0.5, 0),
+                    Position = UDim2.new(1, -PadRight, 0, BoxCenterY),
                     Size = UDim2.new(0, ClearButtonSize, 0, ClearButtonSize),
                     Visible = false,
-                    Parent = Box,
+                    ZIndex = 2,
+                    Parent = Holder,
                 })
 
                 ApplyIconData(ClearButton, XData)
@@ -17822,14 +17839,15 @@ do
                     AnchorPoint = Vector2.new(1, 0.5),
                     AutoButtonColor = false,
                     BackgroundTransparency = 1,
-                    Position = UDim2.new(1, -PadRight, 0.5, 0),
+                    Position = UDim2.new(1, -PadRight, 0, BoxCenterY),
                     Size = UDim2.new(0, ClearButtonSize + 4, 0, ClearButtonSize + 4),
                     Text = "×",
                     TextColor3 = ClearButtonColor,
                     TextSize = ClearButtonSize + 4,
                     TextTransparency = 0,
                     Visible = false,
-                    Parent = Box,
+                    ZIndex = 2,
+                    Parent = Holder,
                 })
             end
 
@@ -17848,14 +17866,16 @@ do
 
         if Input.ShowCharacterCount then
             Counter = New("TextLabel", {
-                AnchorPoint = Vector2.new(1, 0),
+                AnchorPoint = Vector2.new(1, 0.5),
                 BackgroundTransparency = 1,
-                Position = UDim2.new(1, 0, 0, 0),
-                Size = UDim2.new(0, 80, 0, LabelHeight),
+                Position = UDim2.new(1, -PadRight, 0, BoxCenterY),
+                Size = UDim2.new(0, 80, 0, BoxHeight),
                 Text = "",
+                TextColor3 = TextColor,
                 TextSize = CounterTextSize,
                 TextTransparency = 0.4,
                 TextXAlignment = Enum.TextXAlignment.Right,
+                ZIndex = 2,
                 Parent = Holder,
             })
         end
@@ -21085,6 +21105,47 @@ do
             Type = "Dropdown",
         }
 
+        local function FormatPlayerLabel(Value)
+            local Player = nil
+
+            if typeof(Value) == "Instance" and Value:IsA("Player") then
+                Player = Value
+            elseif typeof(Value) == "number" then
+                local Ok, Found = pcall(function()
+                    return Players:GetPlayerByUserId(Value)
+                end)
+                if Ok then
+                    Player = Found
+                end
+            elseif Dropdown.SpecialType == "Player" and typeof(Value) == "string" and Value ~= "" then
+                local Found = Players:FindFirstChild(Value)
+                if typeof(Found) == "Instance" and Found:IsA("Player") then
+                    Player = Found
+                end
+            end
+
+            if not Player then
+                return nil
+            end
+
+            local DisplayName = Player.DisplayName
+            local Username = Player.Name
+            local HasDisplayName = typeof(DisplayName) == "string" and DisplayName ~= ""
+            local HasUsername = typeof(Username) == "string" and Username ~= ""
+
+            if HasDisplayName and HasUsername then
+                return string.format("%s (@%s)", DisplayName, Username)
+            end
+            if HasDisplayName then
+                return DisplayName
+            end
+            if HasUsername then
+                return Username
+            end
+
+            return nil
+        end
+
         local HolderHeight = Dropdown.Text and WithTextHeight or DisplayHeight
 
         local Holder = New("Frame", {
@@ -21581,7 +21642,12 @@ do
             for Key, RawValue in Values do
                 local Value = IsDictionary and Key or RawValue
                 Order += 1
-                local FormattedValue = tostring(Dropdown.FormatListValue and Dropdown.FormatListValue(RawValue) or RawValue)
+                local FormattedValue
+                if Dropdown.FormatListValue then
+                    FormattedValue = tostring(Dropdown.FormatListValue(RawValue))
+                else
+                    FormattedValue = FormatPlayerLabel(RawValue) or tostring(RawValue)
+                end
                 local IsDisabled = DisabledSet[Value] == true
                     or (RawValue ~= nil and RawValue ~= Value and DisabledSet[RawValue] == true)
 
@@ -22331,6 +22397,7 @@ do
                 Shown += 1
 
                 local LabelText = Dropdown.FormatDisplayValue and tostring(Dropdown.FormatDisplayValue(Item.RawValue))
+                    or FormatPlayerLabel(Item.RawValue)
                     or tostring(Item.RawValue)
                 local Chip = New("TextButton", {
                     AutoButtonColor = false,
@@ -22489,6 +22556,7 @@ do
                         end
 
                         local Part = Dropdown.FormatDisplayValue and tostring(Dropdown.FormatDisplayValue(RawValue))
+                            or FormatPlayerLabel(RawValue)
                             or tostring(RawValue)
                         table.insert(Parts, Part)
                     end
@@ -22517,7 +22585,7 @@ do
                 end
 
                 ValueImage = ResolveValueImage(Dropdown.Value, DisplayValue)
-                Str = DisplayValue and tostring(DisplayValue) or ""
+                Str = DisplayValue and (FormatPlayerLabel(DisplayValue) or tostring(DisplayValue)) or ""
 
                 if Str ~= "" and Dropdown.FormatDisplayValue then
                     Str = tostring(Dropdown.FormatDisplayValue(Str))
@@ -41752,6 +41820,8 @@ function Library:CreateWindow(WindowInfo)
             GlowImage.ImageTransparency = GlowConfig.Transparency
         end
 
+        SyncDecor()
+
         return Window
     end
 
@@ -41852,6 +41922,8 @@ function Library:CreateWindow(WindowInfo)
             ShadowImage.Visible = false
         end
 
+        SyncDecor()
+
         return Window
     end
 
@@ -41939,6 +42011,32 @@ function Library:CreateWindow(WindowInfo)
         return Window
     end
 
+    local GradientMinTransparency = 0.75
+    local function ClampGradientTransparency(Value)
+        if typeof(Value) == "number" then
+            Value = NumberSequence.new(math.clamp(Value, GradientMinTransparency, 1))
+        end
+        if typeof(Value) ~= "NumberSequence" then
+            return nil
+        end
+        local Keypoints = {}
+        for _, Keypoint in ipairs(Value.Keypoints) do
+            table.insert(Keypoints, NumberSequenceKeypoint.new(
+                Keypoint.Time,
+                math.clamp(Keypoint.Value, GradientMinTransparency, 1),
+                0
+            ))
+        end
+        if #Keypoints == 0 then
+            return nil
+        end
+        local Success, Sequence = pcall(NumberSequence.new, Keypoints)
+        if Success then
+            return Sequence
+        end
+        return nil
+    end
+
     local function RefreshWindowGradient()
         if not GradientFrame then
             return
@@ -42011,7 +42109,9 @@ function Library:CreateWindow(WindowInfo)
 
         local Transparency = GradientInfo.Transparency or WindowInfo.GradientTransparency
         if Transparency then
-            Gradient.Transparency = Transparency
+            local Clamped = ClampGradientTransparency(Transparency)
+            Gradient.Transparency = Clamped or NumberSequence.new(GradientMinTransparency)
+            WindowInfo.GradientTransparency = Gradient.Transparency
         end
 
         Gradient.Rotation = GradientInfo.Rotation or WindowInfo.GradientRotation or 35

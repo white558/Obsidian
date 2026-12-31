@@ -42,17 +42,33 @@ local function HasFileAccess(): boolean
     return typeof(isfile) == "function" and typeof(readfile) == "function" and typeof(writefile) == "function"
 end
 
+local function LooksLikeVersion(Value: any): boolean
+    return typeof(Value) == "string"
+        and #Value > 0
+        and #Value <= 32
+        and string.match(Value, "^[vV]?%d+[%w%.%-_]*$") ~= nil
+end
+
 local function CompareVersions(Left: string, Right: string): number?
     local function Parts(Version: string)
         local Clean = string.gsub(tostring(Version), "^[vV]", "")
+        local Core = string.match(Clean, "^(%d+[%d%.]*)")
+        if not Core then
+            return nil
+        end
+
         local Out = {}
-        for Part in string.gmatch(Clean, "[^%.]+") do
-            local Number = tonumber(string.match(Part, "^%d+"))
+        for Part in string.gmatch(Core, "[^%.]+") do
+            local Number = tonumber(Part)
             if not Number then
                 return nil
             end
 
             table.insert(Out, Number)
+        end
+
+        if #Out == 0 then
+            return nil
         end
 
         return Out
@@ -83,20 +99,23 @@ local function ParseRemoteVersion(Content: string): string?
     end
 
     local Plain = Trim(Content)
-    if #Plain <= 32 and string.match(Plain, "^[vV]?[%w%.%-_]+$") and string.match(Plain, "%d") then
+    if LooksLikeVersion(Plain) then
         return Plain
     end
 
+    local Padded = "\n" .. Content
+
     for _, Pattern in
         {
-            'Library%.Version%s*=%s*["\']([^"\']+)["\']',
-            'Library%.Version%s*=%s*tostring%(%b())',
-            'GetVersion%(%s*%).*return%s*["\']([^"\']+)["\']',
+            '\n[ \t]*Version[ \t]*=[ \t]*(["\'])([^"\'\r\n]+)%1[ \t]*,?[ \t]*',
+            '\n[ \t]*Library%.Version[ \t]*=[ \t]*(["\'])([^"\'\r\n]+)%1',
         }
     do
-        local Match = string.match(Content, Pattern)
-        if Match then
-            return Trim(Match)
+        for _, Match in string.gmatch(Padded, Pattern) do
+            local Value = Trim(Match)
+            if LooksLikeVersion(Value) then
+                return Value
+            end
         end
     end
 
@@ -138,7 +157,7 @@ function UpdateChecker:GetCurrentVersion(): string
         return "unknown"
     end
 
-    if typeof(Library.Version) == "string" and Library.Version ~= "" then
+    if LooksLikeVersion(Library.Version) then
         return Library.Version
     end
 
@@ -148,7 +167,7 @@ function UpdateChecker:GetCurrentVersion(): string
 
     if typeof(Library.GetVersion) == "function" then
         local Success, Version = pcall(Library.GetVersion, Library)
-        if Success and Version ~= nil then
+        if Success and LooksLikeVersion(tostring(Version)) then
             return tostring(Version)
         end
     end
@@ -249,8 +268,6 @@ function UpdateChecker:Evaluate(Content: string, Url: string)
         local Compared = CompareVersions(Remote, Current)
         if Compared ~= nil then
             Outdated = Compared > 0
-        else
-            Outdated = Remote ~= Current
         end
     end
 
@@ -410,7 +427,7 @@ function UpdateChecker:GetStatusText(): string
         return string.format("Latest: %s (current: %s).", tostring(Result.Remote), tostring(Result.Current))
     end
 
-    return "Could not determine the remote version."
+    return "Could not check for updates."
 end
 
 function UpdateChecker:RefreshStatusLabel()

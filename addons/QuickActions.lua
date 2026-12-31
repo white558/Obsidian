@@ -17,14 +17,32 @@ local QuickActions = {
 
 local PanelStyle = {
     Width = 236,
-    RowHeight = 28,
+    HeaderHeight = 34,
+    TitleTextSize = 15,
+    Padding = 7,
     RowGap = 4,
-    Padding = 6,
-    HeaderHeight = 32,
-    TextSize = 13,
-    HotkeyTextSize = 11,
-    IconSize = 15,
-    CornerRadius = "Half",
+    RowHeight = 21,
+    RowPadding = 8,
+    TextSize = 14,
+    HotkeyTextSize = 12,
+    CategoryTextSize = 11,
+    IconSize = 16,
+    IconSpacing = 6,
+    CloseButtonSize = 20,
+    CornerRadius = "CornerRadius",
+    RowCornerRadius = "Full",
+    Background = "BackgroundColor",
+    RowBackground = "MainColor",
+    Stroke = "OutlineColor",
+    AccentColor = "AccentColor",
+    IconColor = "FontColor",
+    TextColor = "FontColor",
+    TextIdleTransparency = 0.4,
+    TextHoverTransparency = 0,
+    IconIdleTransparency = 0.4,
+    IconHoverTransparency = 0,
+    CategoryTransparency = 0.45,
+    HotkeyTransparency = 0.35,
     Tween = 0.12,
 }
 
@@ -38,45 +56,137 @@ end
 
 local function ResolveStyle(Kind: string, Info: any, Fallback: { [string]: any }): { [string]: any }
     local Library = GetLibrary()
-    local Style = {}
+    local Style = table.clone(Fallback)
+    local Overrides = typeof(Info) == "table" and (Info.Style or Info.Design) or nil
 
-    for Key, Value in Fallback do
-        Style[Key] = Value
-    end
+    if Library and typeof(Library.ResolveStyle) == "function" then
+        local Success, Core = pcall(Library.ResolveStyle, Library, Kind, Info or {})
+        if Success and typeof(Core) == "table" then
+            local KindDefaults = typeof(Library.Defaults) == "table" and Library.Defaults[Kind] or nil
+            local KindStyle = typeof(Library.Style) == "table" and Library.Style[Kind] or nil
 
-    if Library and Library.ResolveStyle and Library.Defaults and Library.Defaults[Kind] then
-        local Success, Resolved = pcall(Library.ResolveStyle, Library, Kind, Info or {})
-        if Success and typeof(Resolved) == "table" then
-            for Key, Value in Resolved do
-                Style[Key] = Value
+            for Key in Fallback do
+                local Heard = (typeof(KindDefaults) == "table" and KindDefaults[Key] ~= nil)
+                    or (typeof(KindStyle) == "table" and KindStyle[Key] ~= nil)
+                    or (typeof(Overrides) == "table" and Overrides[Key] ~= nil)
+                if Heard and Core[Key] ~= nil then
+                    Style[Key] = Core[Key]
+                end
             end
+
+            return Style
         end
     end
 
-    if typeof(Info) == "table" and typeof(Info.Style) == "table" then
-        for Key, Value in Info.Style do
-            Style[Key] = Value
+    if typeof(Overrides) == "table" then
+        for Key, Value in Overrides do
+            if Style[Key] ~= nil then
+                Style[Key] = Value
+            end
         end
     end
 
     return Style
 end
 
-local function StopTween(Instance: any, Property: string)
-    local Library = GetLibrary()
-    if Library and Library.StopTween then
-        pcall(Library.StopTween, Instance, Property)
+local function ResolveCorner(Library: any, Value: any): UDim
+    if Library and typeof(Library.StyleCorner) == "function" then
+        local Ok, Corner = pcall(Library.StyleCorner, Library, Value)
+        if Ok and typeof(Corner) == "UDim" then
+            return Corner
+        end
     end
+
+    local Base = tonumber(Library and Library.CornerRadius) or 4
+    if typeof(Value) == "UDim" then
+        return Value
+    elseif typeof(Value) == "number" then
+        return UDim.new(0, math.max(Value, 0))
+    elseif Value == "Half" then
+        return UDim.new(0, math.max(Base / 2, 0))
+    elseif Value == "Full" then
+        return Base > 0 and UDim.new(1, 0) or UDim.new(0, 0)
+    elseif Value == "CornerRadiusPlus2" then
+        return UDim.new(0, Base + 2)
+    end
+
+    return UDim.new(0, Base)
+end
+
+local function AddCorner(Library: any, Parent: any, Value: any): any
+    if Library and typeof(Library.CreateCorner) == "function" then
+        local Ok, Corner = pcall(Library.CreateCorner, Library, Parent, Value)
+        if Ok and Corner then
+            return Corner
+        end
+    end
+
+    local Corner = Instance.new("UICorner")
+    Corner.CornerRadius = ResolveCorner(Library, Value)
+    Corner.Parent = Parent
+
+    if Library then
+        if Value == "Full" and typeof(Library.PillCorners) == "table" then
+            table.insert(Library.PillCorners, Corner)
+        elseif typeof(Library.Corners) == "table" then
+            table.insert(Library.Corners, Corner)
+        end
+    end
+
+    return Corner
+end
+
+local function ApplyOutlineStroke(Library: any, Parent: any): any
+    local Stroke = Instance.new("UIStroke")
+    Stroke.Color = (Library and Library.Scheme and Library.Scheme.OutlineColor) or Color3.fromRGB(40, 40, 40)
+    Stroke.Thickness = 1
+    Stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    Stroke.Parent = Parent
+
+    if Library and typeof(Library.AddToRegistry) == "function" then
+        Library:AddToRegistry(Stroke, { Color = "OutlineColor" })
+    end
+
+    return Stroke
+end
+
+local function GetIconData(Library: any, IconName: any): any
+    if not Library or IconName == nil then
+        return nil
+    end
+
+    if typeof(Library.GetCustomIcon) == "function" then
+        local Ok, Icon = pcall(Library.GetCustomIcon, Library, IconName)
+        if Ok and typeof(Icon) == "table" and Icon.Url then
+            return Icon
+        end
+    end
+
+    if typeof(Library.GetIcon) == "function" then
+        local Ok, Icon = pcall(Library.GetIcon, Library, IconName)
+        if Ok and typeof(Icon) == "table" and Icon.Url then
+            return Icon
+        end
+    end
+
+    return nil
 end
 
 local function Make(ClassName: string, Properties: { [string]: any }): any
     local Library = GetLibrary()
     local Instance = Instance.new(ClassName)
     local Registry = {}
+    local Parent = nil
+    local Scheme = Library and Library.Scheme
 
     for Property, Value in Properties do
-        if typeof(Value) == "string" and Library and Library.Scheme and Library.Scheme[Value] ~= nil then
-            Instance[Property] = Library.Scheme[Value]
+        if Property == "Parent" then
+            Parent = Value
+        elseif typeof(Value) == "function" then
+            Instance[Property] = Value()
+            Registry[Property] = Value
+        elseif typeof(Value) == "string" and Scheme and Scheme[Value] ~= nil then
+            Instance[Property] = Scheme[Value]
             Registry[Property] = Value
         else
             pcall(function()
@@ -89,10 +199,13 @@ local function Make(ClassName: string, Properties: { [string]: any }): any
         Library:AddToRegistry(Instance, Registry)
     end
 
-    if Properties.Parent and Properties.ZIndex == nil then
-        pcall(function()
-            Instance.ZIndex = Properties.Parent.ZIndex
-        end)
+    if Parent then
+        Instance.Parent = Parent
+        if Properties.ZIndex == nil then
+            pcall(function()
+                Instance.ZIndex = Parent.ZIndex
+            end)
+        end
     end
 
     return Instance
@@ -335,6 +448,20 @@ function QuickActions:Rebuild()
     end
 end
 
+local function StyleMenuOptions(Style: { [string]: any }): { [string]: any }
+    return {
+        HeaderHeight = Style.HeaderHeight,
+        TitleTextSize = Style.TitleTextSize,
+        Padding = Style.Padding,
+        Gap = Style.RowGap,
+        Width = Style.Width,
+        CornerRadius = Style.CornerRadius,
+        Background = Style.Background,
+        Color = Style.TextColor,
+        CloseButtonSize = Style.CloseButtonSize,
+    }
+end
+
 function QuickActions:EnsurePanel()
     if self.Panel and self.Panel.Parent then
         return self.Panel
@@ -343,128 +470,151 @@ function QuickActions:EnsurePanel()
     local Library = self.Library
     assert(Library, "Must set QuickActions.Library first!")
 
+    if typeof(Library.RegisterStyleTokens) == "function" then
+        pcall(Library.RegisterStyleTokens, Library, "QuickActions", PanelStyle, true)
+    end
+
     local Style = ResolveStyle("QuickActions", nil, PanelStyle)
+    local Position = UDim2.fromOffset(16, 16)
+    local Holder
+    local List
 
-    local Holder = Make("Frame", {
-        Name = "ObsidianQuickActions",
-        BackgroundColor3 = "BackgroundColor",
-        BorderSizePixel = 0,
-        Size = UDim2.fromOffset(Style.Width, 0),
-        AutomaticSize = Enum.AutomaticSize.Y,
-        Position = UDim2.fromOffset(16, 16),
-        Visible = false,
-        ZIndex = 10,
-        Parent = Library.ScreenGui or Library.Floats or Library.Overlay,
-    })
-
-    local Corner = Instance.new("UICorner")
-    Corner.CornerRadius = UDim.new(0, Library.CornerRadius or 4)
-    Corner.Parent = Holder
-    if Library.Corners then
-        table.insert(Library.Corners, Corner)
-    end
-
-    if Library.AddOutline then
-        pcall(Library.AddOutline, Library, Holder)
-    end
-
-    if Library.RegisterBackgroundTarget then
-        pcall(Library.RegisterBackgroundTarget, Library, Holder)
-    end
-
-    if Library.Scales then
-        local Scale = Instance.new("UIScale")
-        Scale.Parent = Holder
-        table.insert(Library.Scales, Scale)
-    end
-
-    local Header = Make("Frame", {
-        Name = "Header",
-        BackgroundTransparency = 1,
-        Size = UDim2.new(1, 0, 0, Style.HeaderHeight),
-        ZIndex = 11,
-        Parent = Holder,
-    })
-
-    local HeaderIcon = self:CreateIcon(Header, "zap", "AccentColor")
-    if HeaderIcon then
-        HeaderIcon.Position = UDim2.fromOffset(10, math.floor((Style.HeaderHeight - Style.IconSize) / 2))
-    end
-
-    local TitleLabel = Make("TextLabel", {
-        BackgroundTransparency = 1,
-        Font = Library.Scheme and Library.Scheme.Font,
-        Position = UDim2.fromOffset(HeaderIcon and 32 or 10, 0),
-        Size = UDim2.new(1, -64, 1, 0),
-        Text = "Quick Actions",
-        TextColor3 = "FontColor",
-        TextSize = 14,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        ZIndex = 12,
-        Parent = Header,
-    })
-
-    local CloseButton = Make("TextButton", {
-        AnchorPoint = Vector2.new(1, 0.5),
-        BackgroundTransparency = 1,
-        Position = UDim2.new(1, -6, 0.5, 0),
-        Size = UDim2.fromOffset(22, 22),
-        Text = "",
-        ZIndex = 12,
-        Parent = Header,
-    })
-
-    local CloseIcon = Library.GetIcon and Library:GetIcon("x")
-    if CloseIcon then
-        local Image = Make("ImageLabel", {
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            BackgroundTransparency = 1,
-            Position = UDim2.fromScale(0.5, 0.5),
-            Size = UDim2.fromOffset(13, 13),
-            ImageColor3 = "FontColor",
-            ImageTransparency = 0.35,
-            ZIndex = 13,
-            Parent = CloseButton,
+    if typeof(Library.AddDraggableMenu) == "function" then
+        local Success, Menu, Container = pcall(Library.AddDraggableMenu, Library, "Quick Actions", {
+            Width = Style.Width,
+            Position = Position,
+            Close = true,
+            OnClose = function()
+                self:HideBar()
+            end,
+            Style = StyleMenuOptions(Style),
         })
-        pcall(Library.ApplyLucideIcon, Library, Image, CloseIcon)
-    else
-        CloseButton.Text = "x"
-        CloseButton.TextColor3 = Library.Scheme and Library.Scheme.FontColor
-        CloseButton.TextSize = 14
-    end
-
-    CloseButton.MouseButton1Click:Connect(function()
-        self:HideBar()
-    end)
-
-    if Library.MakeDraggable then
-        pcall(Library.MakeDraggable, Library, Holder, Header, true)
-        if Library.DraggableElements and not table.find(Library.DraggableElements, Holder) then
-            table.insert(Library.DraggableElements, Holder)
+        if Success and Menu and Container then
+            Holder, List = Menu, Container
         end
     end
 
-    local List = Make("Frame", {
-        Name = "List",
-        BackgroundTransparency = 1,
-        AutomaticSize = Enum.AutomaticSize.Y,
-        Position = UDim2.fromOffset(0, Style.HeaderHeight),
-        Size = UDim2.new(1, 0, 0, 0),
-        ZIndex = 11,
-        Parent = Holder,
-    })
+    if not Holder then
+        Holder = Make("Frame", {
+            Name = "ObsidianQuickActions",
+            BackgroundColor3 = Style.Background,
+            BorderSizePixel = 0,
+            Size = UDim2.fromOffset(Style.Width, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            Position = Position,
+            ZIndex = 10,
+            Parent = Library.Floats or Library.ScreenGui or Library.Overlay,
+        })
 
-    local Layout = Instance.new("UIListLayout")
-    Layout.Padding = UDim.new(0, Style.RowGap)
-    Layout.SortOrder = Enum.SortOrder.LayoutOrder
-    Layout.Parent = List
+        AddCorner(Library, Holder, Style.CornerRadius)
+        if typeof(Library.AddOutline) == "function" then
+            pcall(Library.AddOutline, Library, Holder)
+        else
+            ApplyOutlineStroke(Library, Holder)
+        end
 
-    local Padding = Instance.new("UIPadding")
-    Padding.PaddingTop = UDim.new(0, 2)
-    Padding.PaddingBottom = UDim.new(0, Style.Padding)
-    Padding.PaddingLeft = UDim.new(0, Style.Padding)
-    Padding.PaddingRight = UDim.new(0, Style.Padding)
-    Padding.Parent = List
+        if typeof(Library.Scales) == "table" then
+            local Scale = Instance.new("UIScale")
+            Scale.Scale = tonumber(Library.DPIScale) or 1
+            Scale.Parent = Holder
+            table.insert(Library.Scales, Scale)
+        end
+
+        local HeaderHeight = tonumber(Style.HeaderHeight) or 34
+        local Header = Make("Frame", {
+            Name = "Header",
+            BackgroundTransparency = 1,
+            Size = UDim2.new(1, 0, 0, HeaderHeight),
+            ZIndex = 11,
+            Parent = Holder,
+        })
+
+        Make("TextLabel", {
+            BackgroundTransparency = 1,
+            FontFace = "Font",
+            Position = UDim2.fromOffset(12, 0),
+            Size = UDim2.new(1, -46, 1, 0),
+            Text = "Quick Actions",
+            TextColor3 = Style.TextColor,
+            TextSize = tonumber(Style.TitleTextSize) or 15,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 12,
+            Parent = Header,
+        })
+
+        local CloseSize = tonumber(Style.CloseButtonSize) or 20
+        local CloseButton = Make("TextButton", {
+            AnchorPoint = Vector2.new(1, 0.5),
+            BackgroundTransparency = 1,
+            Position = UDim2.new(1, -8, 0, HeaderHeight / 2),
+            Size = UDim2.fromOffset(CloseSize, CloseSize),
+            Text = "",
+            ZIndex = 12,
+            Parent = Header,
+        })
+
+        local CloseIcon = GetIconData(Library, "x")
+        if CloseIcon then
+            local Image = Make("ImageLabel", {
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                BackgroundTransparency = 1,
+                Position = UDim2.fromScale(0.5, 0.5),
+                Size = UDim2.fromOffset(14, 14),
+                ImageColor3 = Style.TextColor,
+                ImageTransparency = 0.35,
+                ScaleType = Enum.ScaleType.Fit,
+                ZIndex = 13,
+                Parent = CloseButton,
+            })
+            pcall(Library.ApplyLucideIcon, Library, Image, CloseIcon)
+            CloseButton.MouseEnter:Connect(function()
+                Image.ImageTransparency = 0
+            end)
+            CloseButton.MouseLeave:Connect(function()
+                Image.ImageTransparency = 0.35
+            end)
+        else
+            CloseButton.Text = "X"
+            CloseButton.TextColor3 = Style.TextColor
+            CloseButton.TextSize = 14
+        end
+
+        CloseButton.MouseButton1Click:Connect(function()
+            self:HideBar()
+        end)
+
+        if typeof(Library.MakeDraggable) == "function" then
+            pcall(Library.MakeDraggable, Library, Holder, Header, true)
+            if typeof(Library.DraggableElements) == "table" and not table.find(Library.DraggableElements, Holder) then
+                table.insert(Library.DraggableElements, Holder)
+            end
+        end
+
+        local BodyPadding = tonumber(Style.Padding) or 7
+        List = Make("Frame", {
+            Name = "List",
+            BackgroundTransparency = 1,
+            AutomaticSize = Enum.AutomaticSize.Y,
+            Position = UDim2.fromOffset(0, HeaderHeight),
+            Size = UDim2.new(1, 0, 0, 0),
+            ZIndex = 11,
+            Parent = Holder,
+        })
+
+        local Layout = Instance.new("UIListLayout")
+        Layout.Padding = UDim.new(0, tonumber(Style.RowGap) or 4)
+        Layout.SortOrder = Enum.SortOrder.LayoutOrder
+        Layout.Parent = List
+
+        local Padding = Instance.new("UIPadding")
+        Padding.PaddingTop = UDim.new(0, BodyPadding)
+        Padding.PaddingBottom = UDim.new(0, BodyPadding)
+        Padding.PaddingLeft = UDim.new(0, BodyPadding)
+        Padding.PaddingRight = UDim.new(0, BodyPadding)
+        Padding.Parent = List
+    end
+
+    Holder.Visible = false
 
     self.Panel = Holder
     self.PanelList = List
@@ -476,22 +626,19 @@ end
 
 function QuickActions:CreateIcon(Parent: any, IconName: string, ColorKey: string): any
     local Library = self.Library
-    if not (IconName and Library and Library.GetCustomIcon) then
-        return nil
-    end
-
-    local Success, Icon = pcall(Library.GetCustomIcon, Library, IconName)
-    if not (Success and typeof(Icon) == "table" and Icon.Url) then
+    local Icon = GetIconData(Library, IconName)
+    if not Icon then
         return nil
     end
 
     local Style = self.PanelStyle or PanelStyle
+    local IconSize = tonumber(Style.IconSize) or 16
     local Image = Make("ImageLabel", {
         BackgroundTransparency = 1,
-        Size = UDim2.fromOffset(Style.IconSize or 15, Style.IconSize or 15),
+        Size = UDim2.fromOffset(IconSize, IconSize),
         ImageColor3 = ColorKey,
         ScaleType = Enum.ScaleType.Fit,
-        ZIndex = 12,
+        ZIndex = 13,
         Parent = Parent,
     })
 
@@ -511,16 +658,25 @@ function QuickActions:RenderPanel()
         end
     end
 
+    local Library = self.Library
+    local Style = self.PanelStyle or PanelStyle
+    local TextColor = Style.TextColor or "FontColor"
+    local AccentColor = Style.AccentColor or "AccentColor"
+    local TextIdle = tonumber(Style.TextIdleTransparency) or 0.4
+    local TextHover = tonumber(Style.TextHoverTransparency) or 0
+    local IconIdle = tonumber(Style.IconIdleTransparency) or 0.4
+    local IconHover = tonumber(Style.IconHoverTransparency) or 0
+    local TweenInfoValue = TweenInfo.new(tonumber(Style.Tween) or 0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
     if #self.Actions == 0 then
-        local Library = self.Library
         Make("TextLabel", {
             BackgroundTransparency = 1,
-            Font = Library.Scheme and Library.Scheme.Font,
+            FontFace = "Font",
             Size = UDim2.new(1, 0, 0, 24),
             Text = "No quick actions registered.",
-            TextColor3 = "FontColor",
-            TextSize = 12,
-            TextTransparency = 0.4,
+            TextColor3 = TextColor,
+            TextSize = tonumber(Style.CategoryTextSize) or 11,
+            TextTransparency = tonumber(Style.CategoryTransparency) or 0.45,
             TextXAlignment = Enum.TextXAlignment.Left,
             ZIndex = 12,
             Parent = List,
@@ -528,8 +684,6 @@ function QuickActions:RenderPanel()
         return
     end
 
-    local Library = self.Library
-    local Style = self.PanelStyle or PanelStyle
     local Sorted = {}
     for Index, Action in self.Actions do
         Sorted[Index] = Action
@@ -545,6 +699,11 @@ function QuickActions:RenderPanel()
         return tostring(A.Name) < tostring(B.Name)
     end)
 
+    local RowHeight = tonumber(Style.RowHeight) or 21
+    local RowPadding = tonumber(Style.RowPadding) or 8
+    local IconSize = tonumber(Style.IconSize) or 16
+    local IconSpacing = tonumber(Style.IconSpacing) or 6
+
     local LastCategory
     local Order = 0
     for _, Action in Sorted do
@@ -553,13 +712,13 @@ function QuickActions:RenderPanel()
             Order = Order + 1
             Make("TextLabel", {
                 BackgroundTransparency = 1,
-                Font = Library.Scheme and Library.Scheme.Font,
+                FontFace = "Font",
                 LayoutOrder = Order,
                 Size = UDim2.new(1, 0, 0, 14),
                 Text = string.upper(tostring(LastCategory or "General")),
-                TextColor3 = "FontColor",
-                TextSize = 10,
-                TextTransparency = 0.45,
+                TextColor3 = TextColor,
+                TextSize = tonumber(Style.CategoryTextSize) or 11,
+                TextTransparency = tonumber(Style.CategoryTransparency) or 0.45,
                 TextXAlignment = Enum.TextXAlignment.Left,
                 ZIndex = 12,
                 Parent = List,
@@ -568,11 +727,10 @@ function QuickActions:RenderPanel()
 
         Order = Order + 1
         local Row = Make("TextButton", {
-            BackgroundColor3 = "MainColor",
+            BackgroundColor3 = Style.RowBackground or "MainColor",
             BorderSizePixel = 0,
-            Font = Library.Scheme and Library.Scheme.Font,
             LayoutOrder = Order,
-            Size = UDim2.new(1, 0, 0, Style.RowHeight),
+            Size = UDim2.new(1, 0, 0, RowHeight),
             Text = "",
             TextTransparency = 1,
             AutoButtonColor = false,
@@ -580,36 +738,28 @@ function QuickActions:RenderPanel()
             Parent = List,
         })
 
-        local RowCorner = Instance.new("UICorner")
-        RowCorner.CornerRadius = UDim.new(0, math.max(2, (Library.CornerRadius or 4) / 2))
-        RowCorner.Parent = Row
+        AddCorner(Library, Row, Style.RowCornerRadius or "Full")
+        ApplyOutlineStroke(Library, Row)
 
-        local RowStroke = Instance.new("UIStroke")
-        RowStroke.Color = (Library.Scheme and Library.Scheme.OutlineColor) or Row.BackgroundColor3
-        RowStroke.Thickness = 1
-        RowStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-        RowStroke.Parent = Row
-        if Library.Registry then
-            Library:AddToRegistry(RowStroke, { Color = "OutlineColor" })
-        end
-
-        local Icon = Action.Icon and self:CreateIcon(Row, Action.Icon, "FontColor") or nil
+        local Icon = Action.Icon and self:CreateIcon(Row, Action.Icon, Style.IconColor or TextColor) or nil
         if Icon then
-            Icon.Position = UDim2.fromOffset(8, math.floor((Style.RowHeight - (Style.IconSize or 15)) / 2))
+            Icon.Size = UDim2.fromOffset(IconSize, IconSize)
+            Icon.Position = UDim2.fromOffset(RowPadding, math.floor((RowHeight - IconSize) / 2))
+            Icon.ImageTransparency = IconIdle
         end
 
-        local TextLeft = Icon and (8 + (Style.IconSize or 15) + 7) or 8
-        local TextRight = Action.Hotkey and math.max(52, 8 + 7 * #tostring(Action.Hotkey)) or 8
+        local TextLeft = Icon and (RowPadding + IconSize + IconSpacing) or RowPadding
+        local TextRight = Action.Hotkey and math.max(52, RowPadding + 7 * #tostring(Action.Hotkey)) or RowPadding
 
         local Label = Make("TextLabel", {
             BackgroundTransparency = 1,
-            Font = Library.Scheme and Library.Scheme.Font,
+            FontFace = "Font",
             Position = UDim2.fromOffset(TextLeft, 0),
             Size = UDim2.new(1, -(TextLeft + TextRight), 1, 0),
             Text = Action.Text,
-            TextColor3 = "FontColor",
-            TextSize = Style.TextSize,
-            TextTransparency = 0.4,
+            TextColor3 = TextColor,
+            TextSize = tonumber(Style.TextSize) or 14,
+            TextTransparency = TextIdle,
             TextTruncate = Enum.TextTruncate.AtEnd,
             TextXAlignment = Enum.TextXAlignment.Left,
             ZIndex = 13,
@@ -621,47 +771,55 @@ function QuickActions:RenderPanel()
             HotkeyLabel = Make("TextLabel", {
                 AnchorPoint = Vector2.new(1, 0.5),
                 BackgroundTransparency = 1,
-                Font = Library.Scheme and Library.Scheme.Font,
-                Position = UDim2.new(1, -8, 0.5, 0),
-                Size = UDim2.fromOffset(48, Style.RowHeight),
+                FontFace = "Font",
+                Position = UDim2.new(1, -RowPadding, 0.5, 0),
+                Size = UDim2.fromOffset(48, RowHeight),
                 Text = tostring(Action.Hotkey),
-                TextColor3 = "AccentColor",
-                TextSize = Style.HotkeyTextSize,
-                TextTransparency = 0.35,
+                TextColor3 = AccentColor,
+                TextSize = tonumber(Style.HotkeyTextSize) or 12,
+                TextTransparency = tonumber(Style.HotkeyTransparency) or 0.35,
                 TextXAlignment = Enum.TextXAlignment.Right,
                 ZIndex = 13,
                 Parent = Row,
             })
         end
 
-        Row.MouseEnter:Connect(function()
-            StopTween(Row, "BackgroundColor3")
-            TweenService:Create(Row, TweenInfo.new(Style.Tween, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-                BackgroundColor3 = (Library.Scheme and Library.Scheme.AccentColor) or Row.BackgroundColor3,
-            }):Play()
-            TweenService:Create(Label, TweenInfo.new(Style.Tween, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-                TextTransparency = 0,
-            }):Play()
-            if Icon then
-                TweenService:Create(Icon, TweenInfo.new(Style.Tween, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-                    ImageColor3 = (Library.Scheme and Library.Scheme.WhiteColor) or Icon.ImageColor3,
-                }):Play()
+        local ActiveTweens = {}
+
+        local function ClearTweens()
+            for Index = #ActiveTweens, 1, -1 do
+                local Tween = ActiveTweens[Index]
+                ActiveTweens[Index] = nil
+                if Tween and Tween.Cancel then
+                    pcall(function()
+                        Tween:Cancel()
+                    end)
+                end
             end
+        end
+
+        local function SetHovered(Hovering: boolean)
+            ClearTweens()
+            local Info = TweenInfoValue
+            table.insert(ActiveTweens, TweenService:Create(Label, Info, {
+                TextTransparency = Hovering and TextHover or TextIdle,
+            }))
+            if Icon then
+                table.insert(ActiveTweens, TweenService:Create(Icon, Info, {
+                    ImageTransparency = Hovering and IconHover or IconIdle,
+                }))
+            end
+            for _, Tween in ActiveTweens do
+                Tween:Play()
+            end
+        end
+
+        Row.MouseEnter:Connect(function()
+            SetHovered(true)
         end)
 
         Row.MouseLeave:Connect(function()
-            StopTween(Row, "BackgroundColor3")
-            TweenService:Create(Row, TweenInfo.new(Style.Tween, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-                BackgroundColor3 = (Library.Scheme and Library.Scheme.MainColor) or Row.BackgroundColor3,
-            }):Play()
-            TweenService:Create(Label, TweenInfo.new(Style.Tween, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-                TextTransparency = 0.4,
-            }):Play()
-            if Icon then
-                TweenService:Create(Icon, TweenInfo.new(Style.Tween, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-                    ImageColor3 = (Library.Scheme and Library.Scheme.FontColor) or Icon.ImageColor3,
-                }):Play()
-            end
+            SetHovered(false)
         end)
 
         Row.MouseButton1Click:Connect(function()
@@ -733,6 +891,7 @@ function QuickActions:BuildSection(Tab: any)
         Groupbox:AddButton({
             Text = Text,
             Icon = Action.Icon,
+            Tooltip = Action.Tooltip,
             Func = function()
                 self:Run(Action)
             end,

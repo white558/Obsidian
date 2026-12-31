@@ -3249,6 +3249,7 @@ do
             end
         end)
         self._Syncing = previousSync
+        self:_UpdateGalleryHeader()
     end
 
     function ThemeManager:_SyncThemeListSelection(name)
@@ -3280,6 +3281,7 @@ do
                 self:_RebuildGallery()
             end)
         end
+        self:_UpdateGalleryHeader()
     end
 
     function ThemeManager:_GetFilter()
@@ -3299,7 +3301,14 @@ do
         if not Library then
             return
         end
-        local metas = self:ListThemes(self:_GetFilter())
+        local filter = self:_GetFilter()
+        if self._GalleryHolder and not self:_GalleryExpanded() then
+            local activeFilter = filter.Query ~= "" or (type(filter.Category) == "string" and filter.Category ~= "" and filter.Category ~= "All")
+            if activeFilter then
+                self:_SetGalleryExpanded(true)
+            end
+        end
+        local metas = self:ListThemes(filter)
         local names = {}
         for _, meta in ipairs(metas) do
             names[#names + 1] = meta.Name
@@ -3333,6 +3342,88 @@ do
         pcall(dropdown.SetValues, dropdown, names)
         pcall(dropdown.SetValue, dropdown, nil)
         self._Syncing = previousSync
+        self:_UpdateGalleryHeader()
+    end
+
+    function ThemeManager:_GalleryExpanded()
+        local Library = self.Library
+        local toggle = Library and Library.Toggles and Library.Toggles.ThemeManager_ThemeGalleryExpanded
+        if toggle then
+            return toggle.Value == true
+        end
+        return false
+    end
+
+    function ThemeManager:_UpdateGalleryHeader(count)
+        if count == nil then
+            count = self._GalleryCount
+        end
+        local name = self.CurrentThemeName
+        if type(name) ~= "string" or name == "" then
+            name = "Default"
+        end
+        local label = self._GalleryHeaderLabel
+        if label and type(label.SetText) == "function" then
+            local text = string.format("Current theme: %s", name)
+            if type(count) == "number" then
+                text = string.format("Current theme: %s (%d theme%s)", name, count, count == 1 and "" or "s")
+            end
+            pcall(label.SetText, label, text)
+        end
+        local Library = self.Library
+        local toggle = Library and Library.Toggles and Library.Toggles.ThemeManager_ThemeGalleryExpanded
+        if toggle and type(toggle.SetText) == "function" then
+            local text = "Browse Themes"
+            if toggle.Value == true then
+                text = "Hide Theme Gallery"
+            elseif type(count) == "number" then
+                text = string.format("Browse Themes (%d)", count)
+            end
+            pcall(toggle.SetText, toggle, text)
+        end
+    end
+
+    function ThemeManager:_SetGalleryExpanded(expanded)
+        local Library = self.Library
+        local toggle = Library and Library.Toggles and Library.Toggles.ThemeManager_ThemeGalleryExpanded
+        local value = expanded == true
+        if toggle and type(toggle.SetValue) == "function" then
+            if toggle.Value ~= value then
+                pcall(toggle.SetValue, toggle, value)
+            end
+            return
+        end
+        self:_ApplyGalleryExpanded()
+    end
+
+    function ThemeManager:_ApplyGalleryExpanded()
+        local holder = self._GalleryHolder
+        if not holder then
+            return
+        end
+        local expanded = self:_GalleryExpanded()
+        pcall(function()
+            holder.Visible = expanded
+            holder.AutomaticSize = expanded and Enum.AutomaticSize.Y or Enum.AutomaticSize.None
+            holder.Size = expanded and UDim2.new(1, 0, 0, 0) or UDim2.fromOffset(0, 0)
+            if not expanded then
+                for _, child in ipairs(holder:GetChildren()) do
+                    if child:IsA("Frame") or child:IsA("TextButton") then
+                        child:Destroy()
+                    end
+                end
+            end
+        end)
+        if expanded then
+            pcall(function()
+                self:_RebuildGallery()
+            end)
+        else
+            self:_UpdateGalleryHeader(self._GalleryCount)
+            if self._UiGroupbox and type(self._UiGroupbox.Resize) == "function" then
+                pcall(self._UiGroupbox.Resize, self._UiGroupbox)
+            end
+        end
     end
 
     function ThemeManager:_ResolveFontFace(meta)
@@ -3438,6 +3529,11 @@ do
             end
         end)
         metas = metas or self:ListThemes(self:_GetFilter())
+        self._GalleryCount = #metas
+        self:_UpdateGalleryHeader(#metas)
+        if not self:_GalleryExpanded() then
+            return
+        end
         if self._ShuffleMode then
             local copy = {}
             for index, meta in ipairs(metas) do
@@ -3478,6 +3574,7 @@ do
             holder.BorderSizePixel = 0
             holder.Size = UDim2.new(1, 0, 0, 0)
             holder.AutomaticSize = Enum.AutomaticSize.Y
+            holder.Visible = self:_GalleryExpanded()
             holder.Parent = container
 
             local grid = Instance.new("UIGridLayout")
@@ -3680,6 +3777,7 @@ do
         for _, meta in ipairs(initialMetas) do
             initialNames[#initialNames + 1] = meta.Name
         end
+        self._GalleryCount = #initialMetas
         groupbox:AddInput("ThemeManager_ThemeSearch", { Text = "Search Themes:", Placeholder = "e.g. nord, light, catppuccin" })
         groupbox:AddDropdown("ThemeManager_ThemeCategory", {
             Text = "Category:",
@@ -3727,6 +3825,13 @@ do
         end)):AddButton("Surprise Me", Guarded(function()
             self:RandomTheme({ Procedural = true })
         end))
+        self._GalleryHeaderLabel = groupbox:AddLabel(
+            string.format("Current theme: %s", type(self.CurrentThemeName) == "string" and self.CurrentThemeName or "Default")
+        )
+        groupbox:AddToggle("ThemeManager_ThemeGalleryExpanded", {
+            Text = "Browse Themes",
+            Default = false,
+        })
         self:_BuildThemeGallery(groupbox)
 
         --// Custom themes \\--
@@ -4035,6 +4140,13 @@ do
                     return
                 end
                 self:ApplyTheme(value)
+            end))
+        end
+
+        local galleryToggle = Library.Toggles and Library.Toggles.ThemeManager_ThemeGalleryExpanded
+        if galleryToggle and type(galleryToggle.OnChanged) == "function" then
+            galleryToggle:OnChanged(Guarded(function()
+                self:_ApplyGalleryExpanded()
             end))
         end
 
