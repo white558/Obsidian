@@ -2041,12 +2041,18 @@ end
 
 Library.BatchDepth = 0
 
-function Library:BeginBatch()
+function Library:BeginBatch(Options: any)
     Library.BatchDepth = (Library.BatchDepth or 0) + 1
+    if typeof(Options) == "table" and Options.Silent then
+        Library.BatchSilent = (Library.BatchSilent or 0) + 1
+    end
 end
 
 function Library:EndBatch()
     Library.BatchDepth = math.max(0, (Library.BatchDepth or 0) - 1)
+    if (Library.BatchSilent or 0) > 0 then
+        Library.BatchSilent = Library.BatchSilent - 1
+    end
 end
 
 function Library:Batch(Callback: () -> ())
@@ -4594,6 +4600,10 @@ end
 function Library:SafeCallback(Func: (...any) -> ...any, ...: any)
     if not (Func and typeof(Func) == "function") then
         return
+    end
+
+    if (Library.BatchSilent or 0) > 0 then
+        return nil
     end
 
     local Result = table.pack(xpcall(Func, function(Error)

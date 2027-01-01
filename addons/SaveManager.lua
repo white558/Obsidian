@@ -1168,7 +1168,9 @@ local SaveManager = {} do
 
         local token
         if self.Library and typeof(self.Library.BeginBatch) == "function" then
-            local ok, result = pcall(self.Library.BeginBatch, self.Library, { Silent = silent })
+            -- Always suppress element callbacks while a config is being applied:
+            -- user callbacks may run blocking loops (e.g. an anti-kick worker) that would hang the load.
+            local ok, result = pcall(self.Library.BeginBatch, self.Library, { Silent = true })
             if ok then
                 token = if result == nil then true else result
             end
