@@ -4194,21 +4194,75 @@ do
         return groupbox
     end
 
+    function ThemeManager:_ReportBuildError(stage, err)
+        local message = string.format("ThemeManager %s failed: %s", stage, tostring(err))
+        warn("[Obsidian] " .. message)
+        self._UiBuilt = nil
+        self._UiGroupbox = nil
+        self._Syncing = false
+        self._GalleryHolder = nil
+        self:Notify("Error", message)
+
+        local Library = self.Library
+        if Library and type(Library.Notify) == "function" then
+            pcall(Library.Notify, Library, {
+                Title = "ThemeManager",
+                Description = message,
+                Time = 6,
+                Icon = "triangle-alert",
+            })
+        end
+        return message
+    end
+
     function ThemeManager:CreateGroupBox(tab)
         assert(self.Library, "Must set ThemeManager.Library first!")
-        return tab:AddLeftGroupbox("Themes", "paintbrush")
+        local ok, groupbox = pcall(function()
+            return tab:AddLeftGroupbox("Themes", "paintbrush")
+        end)
+        if ok and groupbox then
+            return groupbox
+        end
+        local err = groupbox
+
+        local okFallback, fallback = pcall(function()
+            return tab:AddLeftGroupbox("Themes")
+        end)
+        if okFallback and fallback then
+            return fallback
+        end
+
+        error(string.format("unable to create the Themes groupbox: %s", tostring(err)), 0)
     end
 
     function ThemeManager:AddThemeOptions(tab)
         assert(self.Library, "Must set ThemeManager.Library first!")
-        local groupbox = self:CreateGroupBox(tab)
-        self:CreateOptions(groupbox)
+        if not tab then
+            self:_ReportBuildError("AddThemeOptions", "invalid tab")
+            return nil
+        end
+        local okBox, groupbox = pcall(self.CreateGroupBox, self, tab)
+        if not okBox or not groupbox then
+            self:_ReportBuildError("AddThemeOptions", groupbox)
+            return nil
+        end
+        local okBuild, buildErr = pcall(self.CreateOptions, self, groupbox)
+        if not okBuild then
+            self:_ReportBuildError("CreateOptions", buildErr)
+        end
         return groupbox
     end
 
     function ThemeManager:ApplyToGroupbox(groupbox)
         assert(self.Library, "Must set ThemeManager.Library first!")
-        self:CreateOptions(groupbox)
+        if not groupbox then
+            self:_ReportBuildError("ApplyToGroupbox", "invalid groupbox")
+            return nil
+        end
+        local okBuild, buildErr = pcall(self.CreateOptions, self, groupbox)
+        if not okBuild then
+            self:_ReportBuildError("CreateOptions", buildErr)
+        end
         return groupbox
     end
 

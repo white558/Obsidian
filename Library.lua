@@ -40578,7 +40578,7 @@ function Library:CreateWindow(WindowInfo)
                 Size = WindowInfo.IconSize,
                 Text = WindowInfo.Title:sub(1, 1),
                 TextScaled = true,
-                Visible = false,
+                Visible = IsCompact,
                 Parent = TitleHolder,
             })
         end
@@ -40594,6 +40594,7 @@ function Library:CreateWindow(WindowInfo)
             Size = UDim2.new(0, X, 1, 0),
             Text = WindowInfo.Title,
             TextSize = WindowStyle.TitleTextSize,
+            Visible = not IsCompact,
             Parent = TitleHolder,
         })
 
@@ -43117,13 +43118,15 @@ function Library:CreateWindow(WindowInfo)
         end
     end
 
+    local CompactApplied = false
+
     local function ApplyCompact()
         IsCompact = Window:GetSidebarWidth() == WindowInfo.SidebarCompactWidth
         if WindowInfo.DisableCompactingSnap then
             IsCompact = Window:GetSidebarWidth() <= WindowInfo.CompactWidthActivation
         end
 
-
+        CompactApplied = true
         Library.SidebarCompacted = IsCompact
 
         WindowTitle.Visible = not IsCompact
@@ -43315,7 +43318,7 @@ function Library:CreateWindow(WindowInfo)
             else
                 NewCompact = Width == WindowInfo.SidebarCompactWidth
             end
-            if NewCompact ~= IsCompact then
+            if NewCompact ~= IsCompact or not CompactApplied then
                 ApplyCompact()
             end
         end
