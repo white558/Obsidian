@@ -23349,7 +23349,6 @@ do
                     Parent = ExpandOverlay,
                 })
             )
-            ApplySurfaceGradient(ExpandOverlay, "BackgroundColor")
 
             local ExpandSize = Info.ExpandSize
             if typeof(ExpandSize) ~= "UDim2" then
@@ -42438,7 +42437,7 @@ function Library:CreateWindow(WindowInfo)
             Gradient.Enabled = true
             Gradient.Color = Settings.Color
             Gradient.Rotation = Settings.Rotation
-            Gradient.Transparency = Settings.Transparency or NumberSequence.new(0)
+            Gradient.Transparency = NumberSequence.new(0)
         else
             Gradient.Enabled = false
             local BaseKey = Surface.BaseColorKey
