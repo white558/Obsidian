@@ -21500,7 +21500,6 @@ do
             BottomLeftRadius = HalfCorner,
             Parent = DisplayContainer,
         }); table.insert(Library.SpecificCorners, DropdownCorner)
-        ApplySurfaceGradient(DisplayContainer, "MainColor")
 
         local DisplayImage = New("ImageLabel", {
             BackgroundTransparency = 1,
@@ -22553,7 +22552,6 @@ do
             MenuFrame = Menu.Menu
             MenuTable.Menu = MenuFrame
             MenuTable.Corner = Menu.Corner
-            ApplySurfaceGradient(MenuFrame, "BackgroundColor")
 
             if UseSelectAll then
                 local SelectAllRow = New("Frame", {
