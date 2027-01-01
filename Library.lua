@@ -8656,15 +8656,15 @@ local TooltipStyleDefaults = {
     CornerRadius = "Half",
     TextSize = 14,
     TitleTextSize = 15,
-    PaddingTop = 6,
-    PaddingBottom = 6,
+    PaddingTop = 5,
+    PaddingBottom = 5,
     PaddingLeft = 8,
     PaddingRight = 8,
     ShowTime = 0.22,
     HideTime = 0.12,
     StartScale = 0.85,
     ShowStyle = Enum.EasingStyle.Quint,
-    Gap = 3,
+    Gap = 2,
     IconSize = 14,
     IconSpacing = 6,
     MaxWidth = 260,
@@ -8711,13 +8711,6 @@ local TooltipFrame = New("Frame", {
     Visible = false,
     ZIndex = 30,
     Parent = ScreenGui,
-})
-local TooltipPadding = New("UIPadding", {
-    PaddingBottom = UDim.new(0, 6),
-    PaddingLeft = UDim.new(0, 8),
-    PaddingRight = UDim.new(0, 8),
-    PaddingTop = UDim.new(0, 6),
-    Parent = TooltipFrame,
 })
 local TooltipScale = New("UIScale", {
     Parent = TooltipFrame,
@@ -8921,10 +8914,19 @@ local function ResolveVariantColor(Variant: string?)
     return OverlayResolveColor(Override)
 end
 
+local function ApplyTooltipGradient(Background)
+    if typeof(Library.ApplyGradientSurface) ~= "function" then
+        return
+    end
+    pcall(Library.ApplyGradientSurface, Library, TooltipFrame, Background or "BackgroundColor")
+end
+
 local function ApplyTooltipStyle(Content, Style)
     local VariantColor = ResolveVariantColor(Content.Variant)
+    local Background = Style.Background or "BackgroundColor"
 
-    ApplyThemedProperty(TooltipFrame, "BackgroundColor3", Style.Background or "BackgroundColor")
+    ApplyThemedProperty(TooltipFrame, "BackgroundColor3", Background)
+    ApplyTooltipGradient(Background)
     ApplyThemedProperty(TooltipLabel, "TextColor3", Style.TextColor or "FontColor")
     ApplyThemedProperty(TooltipTitle, "TextColor3", Style.TitleColor or Style.TextColor or "FontColor")
     ApplyThemedProperty(TooltipIcon, "ImageColor3", Content.IconColor or Style.IconColor or "FontColor")
@@ -8932,10 +8934,6 @@ local function ApplyTooltipStyle(Content, Style)
     TooltipStroke.Thickness = tonumber(Style.StrokeThickness) or 1
     TooltipStroke.Transparency = 0
 
-    TooltipPadding.PaddingTop = UDim.new(0, tonumber(Style.PaddingTop) or 6)
-    TooltipPadding.PaddingBottom = UDim.new(0, tonumber(Style.PaddingBottom) or 6)
-    TooltipPadding.PaddingLeft = UDim.new(0, tonumber(Style.PaddingLeft) or 8)
-    TooltipPadding.PaddingRight = UDim.new(0, tonumber(Style.PaddingRight) or 8)
     TooltipCorner.CornerRadius = OverlayStyleCorner(Style.CornerRadius, Library.CornerRadius / 2)
 end
 
@@ -8991,9 +8989,9 @@ local function ApplyTooltipLayout(Content, Style)
 
     local PadLeft = tonumber(Style.PaddingLeft) or 8
     local PadRight = tonumber(Style.PaddingRight) or 8
-    local PadTop = tonumber(Style.PaddingTop) or 6
-    local PadBottom = tonumber(Style.PaddingBottom) or 6
-    local RowGap = (Title and Text) and (tonumber(Style.Gap) or 3) or 0
+    local PadTop = tonumber(Style.PaddingTop) or 5
+    local PadBottom = tonumber(Style.PaddingBottom) or 5
+    local RowGap = (Title and Text) and (tonumber(Style.Gap) or 2) or 0
 
     local IconColumn = 0
     if IconData then
@@ -11861,6 +11859,7 @@ do
 
         local function Build()
             local FooterCorner
+            local PanelRadius = ResolvePickerCorner(Style.PanelCornerRadius or "CornerRadius")
 
             --// Color Menu \\--
             ColorMenu = Library:AddContextMenu(
@@ -11872,6 +11871,7 @@ do
                 1,
                 function(Active: boolean)
                     local Half = ResolvePickerCorner(Style.CornerRadius)
+                    local Panel = ResolvePickerCorner(Style.PanelCornerRadius or "CornerRadius")
                     local Zero = UDim.new(0, 0)
 
                     ColorPickerCorner.TopLeftRadius = Half
@@ -11882,16 +11882,16 @@ do
                     local MenuCorner = ColorMenu and ColorMenu.Corner
                     if MenuCorner then
                         MenuCorner.TopLeftRadius = Zero
-                        MenuCorner.TopRightRadius = Half
-                        MenuCorner.BottomRightRadius = Half
-                        MenuCorner.BottomLeftRadius = Half
+                        MenuCorner.TopRightRadius = Panel
+                        MenuCorner.BottomRightRadius = Panel
+                        MenuCorner.BottomLeftRadius = Panel
                     end
 
                     if FooterCorner then
                         FooterCorner.TopLeftRadius = Zero
                         FooterCorner.TopRightRadius = Zero
-                        FooterCorner.BottomLeftRadius = Half
-                        FooterCorner.BottomRightRadius = Half
+                        FooterCorner.BottomLeftRadius = Panel
+                        FooterCorner.BottomRightRadius = Panel
                     end
                 end,
                 false,
@@ -11933,8 +11933,8 @@ do
             FooterCorner = New("UICorner", {
                 TopLeftRadius = UDim.new(0, 0),
                 TopRightRadius = UDim.new(0, 0),
-                BottomLeftRadius = ResolvePickerCorner(Style.CornerRadius),
-                BottomRightRadius = ResolvePickerCorner(Style.CornerRadius),
+                BottomLeftRadius = PanelRadius,
+                BottomRightRadius = PanelRadius,
                 Parent = FooterBackground,
             })
             table.insert(Library.SpecificCorners, FooterCorner)
@@ -11998,6 +11998,13 @@ do
                 Size = UDim2.fromOffset(Style.MapSize, Style.MapSize),
                 Parent = ColorHolder,
             })
+            table.insert(
+                Library.Corners,
+                New("UICorner", {
+                    CornerRadius = PanelRadius,
+                    Parent = SatVipMap,
+                })
+            )
 
             SatVibCursor = New("Frame", {
                 AnchorPoint = Vector2.new(0.5, 0.5),
@@ -12005,10 +12012,13 @@ do
                 Size = UDim2.fromOffset(6, 6),
                 Parent = SatVipMap,
             })
-            New("UICorner", {
-                CornerRadius = UDim.new(1, 0),
-                Parent = SatVibCursor,
-            })
+            table.insert(
+                Library.PillCorners,
+                New("UICorner", {
+                    CornerRadius = UDim.new(1, 0),
+                    Parent = SatVibCursor,
+                })
+            )
             New("UIStroke", {
                 Color = "DarkColor",
                 Parent = SatVibCursor,
@@ -12019,6 +12029,13 @@ do
                 Text = "",
                 Parent = ColorHolder,
             })
+            table.insert(
+                Library.Corners,
+                New("UICorner", {
+                    CornerRadius = PanelRadius,
+                    Parent = HueSelector,
+                })
+            )
             New("UIGradient", {
                 Color = ColorSequence.new(HueSequenceTable),
                 Rotation = 90,
@@ -12034,14 +12051,29 @@ do
                 Size = UDim2.new(1, 2, 0, 1),
                 Parent = HueSelector,
             })
+            table.insert(
+                Library.Corners,
+                New("UICorner", {
+                    CornerRadius = ResolvePickerCorner(Style.CornerRadius),
+                    Parent = HueCursor,
+                })
+            )
 
             if AlphaEnabled then
                 TransparencySelector = New("ImageButton", {
                     BackgroundTransparency = 1,
+                    ClipsDescendants = true,
                     ImageTransparency = 1,
                     Size = UDim2.fromOffset(Style.BarWidth, Style.MapSize),
                     Parent = ColorHolder,
                 })
+                table.insert(
+                    Library.Corners,
+                    New("UICorner", {
+                        CornerRadius = PanelRadius,
+                        Parent = TransparencySelector,
+                    })
+                )
                 CreateChecker(TransparencySelector, nil)
 
                 TransparencyColor = New("Frame", {
@@ -12067,6 +12099,13 @@ do
                     Size = UDim2.new(1, 2, 0, 1),
                     Parent = TransparencySelector,
                 })
+                table.insert(
+                    Library.Corners,
+                    New("UICorner", {
+                        CornerRadius = ResolvePickerCorner(Style.CornerRadius),
+                        Parent = TransparencyCursor,
+                    })
+                )
             end
 
             --// Resizing \\--
@@ -12518,6 +12557,7 @@ do
                     return { Holder.AbsoluteSize.X + 1.5, 0.5 }
                 end, 1, function(Active: boolean)
                     local Half = ResolvePickerCorner(Style.CornerRadius)
+                    local Panel = ResolvePickerCorner(Style.PanelCornerRadius or "CornerRadius")
                     local Zero = UDim.new(0, 0)
 
                     ColorPickerCorner.TopLeftRadius = Half
@@ -12528,9 +12568,9 @@ do
                     local MenuCorner = ContextMenu and ContextMenu.Corner
                     if MenuCorner then
                         MenuCorner.TopLeftRadius = Zero
-                        MenuCorner.TopRightRadius = Half
-                        MenuCorner.BottomRightRadius = Half
-                        MenuCorner.BottomLeftRadius = Half
+                        MenuCorner.TopRightRadius = Panel
+                        MenuCorner.BottomRightRadius = Panel
+                        MenuCorner.BottomLeftRadius = Panel
                     end
                 end, false, "no_top_left")
                 ColorPicker.ContextMenuMenu = ContextMenu.Menu
@@ -12545,6 +12585,13 @@ do
                         TextSize = Style.ButtonTextSize,
                         Parent = ContextMenu.Menu,
                     })
+                    table.insert(
+                        Library.Corners,
+                        New("UICorner", {
+                            CornerRadius = ResolvePickerCorner(Style.CornerRadius),
+                            Parent = Button,
+                        })
+                    )
 
                     local HoverTween
 
@@ -21294,10 +21341,23 @@ do
         local MaxVisibleItems = math.max(1, math.floor(tonumber(Info.MaxVisibleDropdownItems) or Token("MaxVisibleItems", 8)))
         local ExpandInset = Token("ExpandInset", 34)
         local ExpandInsetNoButton = Token("ExpandInsetNoButton", 12)
-        local ItemCorner = ResolveCorner(Token("ItemCornerRadius", "Half"), UDim.new(0, Library.CornerRadius / 2))
-        local PanelCorner = ResolveCorner(Token("PanelCornerRadius", "CornerRadius"), UDim.new(0, Library.CornerRadius))
         local HalfCorner = UDim.new(0, Library.CornerRadius / 2)
         local ZeroCorner = UDim.new(0, 0)
+
+        local function LiveHalfCorner()
+            return UDim.new(0, Library.CornerRadius / 2)
+        end
+
+        local function ApplySurfaceGradient(Target, BaseColorKey)
+            if not Target or typeof(Library.ApplyGradientSurface) ~= "function" then
+                return false
+            end
+
+            local Ok = pcall(function()
+                Library:ApplyGradientSurface(Target, BaseColorKey)
+            end)
+            return Ok
+        end
 
         local Dropdown = {
             Connections = {},
@@ -21434,6 +21494,7 @@ do
             BottomLeftRadius = HalfCorner,
             Parent = DisplayContainer,
         }); table.insert(Library.SpecificCorners, DropdownCorner)
+        ApplySurfaceGradient(DisplayContainer, "MainColor")
 
         local DisplayImage = New("ImageLabel", {
             BackgroundTransparency = 1,
@@ -22172,12 +22233,10 @@ do
             })
 
             local Corner = New("UICorner", {
-                TopLeftRadius = ZeroCorner,
-                TopRightRadius = ZeroCorner,
-                BottomRightRadius = ZeroCorner,
-                BottomLeftRadius = ZeroCorner,
+                CornerRadius = LiveHalfCorner(),
                 Parent = Container,
-            }); table.insert(Library.SpecificCorners, Corner)
+            }); table.insert(Library.Corners, Corner)
+            ApplySurfaceGradient(Container, "MainColor")
 
             local Image = New("ImageLabel", {
                 BackgroundTransparency = 1,
@@ -22438,17 +22497,19 @@ do
                         SearchBox.Visible = Active
                     end
 
-                    DropdownCorner.TopLeftRadius = HalfCorner
-                    DropdownCorner.TopRightRadius = HalfCorner
-                    DropdownCorner.BottomRightRadius = Active and ZeroCorner or HalfCorner
-                    DropdownCorner.BottomLeftRadius = Active and ZeroCorner or HalfCorner
+                    local ActiveHalf = LiveHalfCorner()
+                    local ActiveZero = UDim.new(0, 0)
+                    DropdownCorner.TopLeftRadius = ActiveHalf
+                    DropdownCorner.TopRightRadius = ActiveHalf
+                    DropdownCorner.BottomRightRadius = Active and ActiveZero or ActiveHalf
+                    DropdownCorner.BottomLeftRadius = Active and ActiveZero or ActiveHalf
 
                     local MenuCorner = MenuTable.Corner
                     if MenuCorner then
-                        MenuCorner.TopLeftRadius = ZeroCorner
-                        MenuCorner.TopRightRadius = ZeroCorner
-                        MenuCorner.BottomRightRadius = HalfCorner
-                        MenuCorner.BottomLeftRadius = HalfCorner
+                        MenuCorner.TopLeftRadius = ActiveZero
+                        MenuCorner.TopRightRadius = ActiveZero
+                        MenuCorner.BottomRightRadius = ActiveHalf
+                        MenuCorner.BottomLeftRadius = ActiveHalf
                     end
 
                     if Active then
@@ -22487,6 +22548,7 @@ do
             MenuFrame = Menu.Menu
             MenuTable.Menu = MenuFrame
             MenuTable.Corner = Menu.Corner
+            ApplySurfaceGradient(MenuFrame, "BackgroundColor")
 
             if UseSelectAll then
                 local SelectAllRow = New("Frame", {
@@ -22708,7 +22770,6 @@ do
                 return
             end
 
-            local Total = #FilteredEntries
             local First = GetFirstVisibleIndex()
             local Query = GetSearchQuery()
 
@@ -22727,10 +22788,6 @@ do
 
                 Row.Container.Visible = true
                 Row.Container.Position = UDim2.fromOffset(0, (DataIndex - 1) * ItemHeight + HeaderOffset)
-
-                local IsLast = DataIndex == Total
-                Row.Corner.BottomRightRadius = IsLast and ItemCorner or ZeroCorner
-                Row.Corner.BottomLeftRadius = IsLast and ItemCorner or ZeroCorner
 
                 Row.Button.Text = HighlightMatch(Entry.FormattedValue, Query)
 
@@ -23273,6 +23330,8 @@ do
                 return
             end
 
+            local CurrentPanelCorner = ResolveCorner(Token("PanelCornerRadius", "CornerRadius"), UDim.new(0, Library.CornerRadius))
+
             ExpandOverlay = New("TextButton", {
                 AutoButtonColor = false,
                 BackgroundColor3 = "BackgroundColor",
@@ -23286,10 +23345,11 @@ do
             table.insert(
                 Library.Corners,
                 New("UICorner", {
-                    CornerRadius = PanelCorner,
+                    CornerRadius = CurrentPanelCorner,
                     Parent = ExpandOverlay,
                 })
             )
+            ApplySurfaceGradient(ExpandOverlay, "BackgroundColor")
 
             local ExpandSize = Info.ExpandSize
             if typeof(ExpandSize) ~= "UDim2" then
@@ -23310,10 +23370,11 @@ do
             table.insert(
                 Library.Corners,
                 New("UICorner", {
-                    CornerRadius = PanelCorner,
+                    CornerRadius = CurrentPanelCorner,
                     Parent = ExpandFrame,
                 })
             )
+            ApplySurfaceGradient(ExpandFrame, "MainColor")
             Library:AddOutline(ExpandFrame)
 
             ExpandScale = New("UIScale", {
@@ -23359,7 +23420,7 @@ do
             table.insert(
                 Library.Corners,
                 New("UICorner", {
-                    CornerRadius = HalfCorner,
+                    CornerRadius = LiveHalfCorner(),
                     Parent = CloseButton,
                 })
             )
@@ -23498,10 +23559,11 @@ do
                     table.insert(
                         Library.Corners,
                         New("UICorner", {
-                            CornerRadius = HalfCorner,
+                            CornerRadius = LiveHalfCorner(),
                             Parent = ItemFrame,
                         })
                     )
+                    ApplySurfaceGradient(ItemFrame, "MainColor")
                     New("UIStroke", {
                         Color = "OutlineColor",
                         Transparency = 0.5,
@@ -23545,10 +23607,11 @@ do
                 table.insert(
                     Library.SpecificCorners,
                     New("UICorner", {
-                        CornerRadius = HalfCorner,
+                        CornerRadius = LiveHalfCorner(),
                         Parent = Frame,
                     })
                 )
+                ApplySurfaceGradient(Frame, "MainColor")
                 local Stroke = New("UIStroke", {
                     Color = "OutlineColor",
                     Transparency = 0.7,
@@ -42276,6 +42339,21 @@ function Library:CreateWindow(WindowInfo)
         return nil
     end
 
+    local function WindowGradientSequence()
+        return WindowInfo.GradientColorSequence or ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Library.Scheme.AccentColor),
+            ColorSequenceKeypoint.new(1, Library.Scheme.BackgroundColor),
+        })
+    end
+
+    local function WindowGradientSettings()
+        return {
+            Color = WindowGradientSequence(),
+            Rotation = WindowInfo.GradientRotation or 35,
+            Transparency = WindowInfo.GradientTransparency,
+        }
+    end
+
     local function RefreshWindowGradient()
         if not GradientFrame then
             return
@@ -42285,11 +42363,169 @@ function Library:CreateWindow(WindowInfo)
             return
         end
         if not WindowInfo.GradientColorSequence then
-            Gradient.Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, Library.Scheme.AccentColor),
-                ColorSequenceKeypoint.new(1, Library.Scheme.BackgroundColor),
-            })
+            Gradient.Color = WindowGradientSequence()
         end
+    end
+
+    local function EnsureGradientFrameCorner()
+        if not GradientFrame or GradientFrame:FindFirstChildOfClass("UICorner") then
+            return
+        end
+        local MainCorner = MainFrame and MainFrame:FindFirstChildOfClass("UICorner")
+        local Corner = New("UICorner", {
+            CornerRadius = MainCorner and MainCorner.CornerRadius or UDim.new(0, Library.CornerRadius),
+            Parent = GradientFrame,
+        })
+        table.insert(Library.Corners, Corner)
+    end
+
+    local GradientSurfaces = setmetatable({}, { __mode = "k" })
+    Library.GradientSurfaces = GradientSurfaces
+
+    local function ResolveGradientSurfaceColor(Key)
+        if typeof(Key) == "Color3" then
+            return Key
+        end
+        if typeof(Key) == "string" then
+            local Value = GetSchemeValue(Key)
+            if typeof(Value) == "Color3" then
+                return Value
+            end
+            local Fallback = Library.Scheme[Key]
+            if typeof(Fallback) == "Color3" then
+                return Fallback
+            end
+        end
+        return nil
+    end
+
+    local function SetSurfaceRegistryColor(Target, Key)
+        local Properties = Library.Registry[Target]
+        if Key == nil then
+            if typeof(Properties) == "table" then
+                Properties.BackgroundColor3 = nil
+                if next(Properties) == nil then
+                    Library.Registry[Target] = nil
+                end
+            end
+            return
+        end
+        if typeof(Properties) == "table" then
+            Properties.BackgroundColor3 = Key
+        else
+            Library.Registry[Target] = { BackgroundColor3 = Key }
+        end
+    end
+
+    local function SyncGradientSurface(Surface)
+        local Target = Surface.Target
+        local Gradient = Surface.Gradient
+        if typeof(Target) ~= "Instance" or not Target.Parent then
+            if typeof(Target) == "Instance" then
+                GradientSurfaces[Target] = nil
+            end
+            return
+        end
+        if typeof(Gradient) ~= "Instance" or not Gradient.Parent then
+            GradientSurfaces[Target] = nil
+            return
+        end
+
+        if GradientEnabled then
+            local Settings = WindowGradientSettings()
+            SetSurfaceRegistryColor(Target, nil)
+            Target.BackgroundColor3 = Color3.new(1, 1, 1)
+            Gradient.Enabled = true
+            Gradient.Color = Settings.Color
+            Gradient.Rotation = Settings.Rotation
+            Gradient.Transparency = Settings.Transparency or NumberSequence.new(0)
+        else
+            Gradient.Enabled = false
+            local BaseKey = Surface.BaseColorKey
+            local Resolved = ResolveGradientSurfaceColor(BaseKey)
+            if Resolved then
+                Target.BackgroundColor3 = Resolved
+            end
+            if typeof(BaseKey) == "string" then
+                SetSurfaceRegistryColor(Target, BaseKey)
+            elseif BaseKey ~= nil then
+                SetSurfaceRegistryColor(Target, nil)
+            end
+        end
+    end
+
+    function Library:RefreshGradientSurfaces()
+        for Target, Surface in GradientSurfaces do
+            if typeof(Target) == "Instance" and Target.Parent then
+                SyncGradientSurface(Surface)
+            else
+                GradientSurfaces[Target] = nil
+            end
+        end
+    end
+
+    if not Library.GradientSurfaceSchemeHooked then
+        Library.GradientSurfaceSchemeHooked = true
+        Library:OnSchemeChanged(function()
+            Library:RefreshGradientSurfaces()
+        end)
+    end
+
+    function Library:ApplyGradientSurface(Target: Instance, BaseColorKey: any)
+        if typeof(Target) ~= "Instance" or not Target:IsA("GuiObject") then
+            return nil
+        end
+
+        local Surface = GradientSurfaces[Target]
+        local Gradient = Surface and Surface.Gradient
+        if typeof(Gradient) ~= "Instance" or not Gradient.Parent then
+            Gradient = Target:FindFirstChild("SurfaceGradient")
+            if not Gradient or not Gradient:IsA("UIGradient") then
+                Gradient = New("UIGradient", {
+                    Name = "SurfaceGradient",
+                    Parent = Target,
+                })
+            end
+        end
+
+        if not Surface then
+            Surface = {}
+            local Handle = {
+                Target = Target,
+                Gradient = Gradient,
+                BaseColorKey = BaseColorKey,
+            }
+            function Handle:Refresh()
+                SyncGradientSurface(Surface)
+                return Handle
+            end
+            function Handle:SetBaseColorKey(Key)
+                Surface.BaseColorKey = Key
+                Handle.BaseColorKey = Key
+                SyncGradientSurface(Surface)
+                return Handle
+            end
+            function Handle:Destroy()
+                GradientSurfaces[Target] = nil
+                SetSurfaceRegistryColor(Target, nil)
+                if typeof(Gradient) == "Instance" and Gradient.Parent then
+                    Gradient:Destroy()
+                end
+            end
+            Surface.Handle = Handle
+            GradientSurfaces[Target] = Surface
+        end
+
+        Surface.Target = Target
+        Surface.Gradient = Gradient
+        Surface.Handle.Gradient = Gradient
+        if BaseColorKey ~= nil then
+            Surface.BaseColorKey = BaseColorKey
+            Surface.Handle.BaseColorKey = BaseColorKey
+        end
+
+        SyncGradientSurface(Surface)
+        return Surface.Handle
     end
 
     function Window:SetGradient(Enabled: boolean, GradientInfo: { [string]: any }?)
@@ -42302,6 +42538,7 @@ function Library:CreateWindow(WindowInfo)
                 GradientFrame.Visible = false
             end
             ApplyBackdropTransparency()
+            Library:RefreshGradientSurfaces()
             return Window
         end
 
@@ -42321,15 +42558,11 @@ function Library:CreateWindow(WindowInfo)
             })
             GradientFrame:SetAttribute("GradientRef", true)
             Library:AddToRegistry(Gradient, { Color = function()
-                return WindowInfo.GradientColorSequence or ColorSequence.new({
-                    ColorSequenceKeypoint.new(0, Library.Scheme.AccentColor),
-                    ColorSequenceKeypoint.new(1, Library.Scheme.BackgroundColor),
-                })
+                return WindowGradientSequence()
             end })
-            local MainCorner = MainFrame:FindFirstChildOfClass("UICorner")
-            if MainCorner then
-                New("UICorner", { CornerRadius = MainCorner.CornerRadius, Parent = GradientFrame })
-            end
+            EnsureGradientFrameCorner()
+        else
+            EnsureGradientFrameCorner()
         end
 
         local Gradient = GradientFrame:FindFirstChildOfClass("UIGradient")
@@ -42337,14 +42570,10 @@ function Library:CreateWindow(WindowInfo)
             Gradient = New("UIGradient", { Parent = GradientFrame })
         end
 
-        local ColorSeq = GradientInfo.ColorSequence or WindowInfo.GradientColorSequence
-        if not ColorSeq then
-            ColorSeq = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, Library.Scheme.AccentColor),
-                ColorSequenceKeypoint.new(1, Library.Scheme.BackgroundColor),
-            })
+        if GradientInfo.ColorSequence then
+            WindowInfo.GradientColorSequence = GradientInfo.ColorSequence
         end
-        Gradient.Color = ColorSeq
+        Gradient.Color = WindowGradientSequence()
 
         local Transparency = GradientInfo.Transparency or WindowInfo.GradientTransparency
         if Transparency then
@@ -42354,9 +42583,11 @@ function Library:CreateWindow(WindowInfo)
         end
 
         Gradient.Rotation = GradientInfo.Rotation or WindowInfo.GradientRotation or 35
+        WindowInfo.GradientRotation = Gradient.Rotation
         ApplyBackdropTransparency()
         RefreshWindowGradient()
         GradientFrame.Visible = true
+        Library:RefreshGradientSurfaces()
 
         return Window
     end
@@ -42437,6 +42668,11 @@ function Library:CreateWindow(WindowInfo)
         local HalfCurrent = OldRadius / 2
         local RadiusHalf = UDim.new(0, Radius / 2)
         local RadiusUDim = UDim.new(0, Radius)
+
+        local GradientCorner = GradientFrame and GradientFrame:FindFirstChildOfClass("UICorner")
+        if GradientCorner and not table.find(Library.Corners, GradientCorner) then
+            table.insert(Library.Corners, GradientCorner)
+        end
 
         for _, UICorner in Library.Corners do
             if math.abs(UICorner.CornerRadius.Offset - HalfCurrent) < 0.001 then
