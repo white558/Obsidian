@@ -10353,7 +10353,7 @@ do
         MenuTable = Library:AddContextMenu(Picker, UDim2.fromOffset(MenuWidth, 0), function()
             return { Picker.AbsoluteSize.X + 1.5, 0.5 }
         end, 1, function(Active: boolean)
-            local Half = ModeCornerUDim
+            local Half = ResolveStyleCorner("Half")
             local Zero = UDim.new(0, 0)
 
             PickerCorner.TopLeftRadius = Half
@@ -10441,6 +10441,13 @@ do
                 })
                 table.insert(Library.SpecificCorners, Corner)
                 table.insert(ModeCorners, { Corner = Corner, Style = "last" })
+            else
+                local Corner = New("UICorner", {
+                    CornerRadius = ModeCornerUDim,
+                    Parent = Button,
+                })
+                table.insert(Library.Corners, Corner)
+                table.insert(ModeCorners, { Corner = Corner, Style = "middle" })
             end
 
             function ModeButton:Select()
@@ -12081,6 +12088,13 @@ do
                     Size = UDim2.fromScale(1, 1),
                     Parent = TransparencySelector,
                 })
+                table.insert(
+                    Library.Corners,
+                    New("UICorner", {
+                        CornerRadius = PanelRadius,
+                        Parent = TransparencyColor,
+                    })
+                )
                 New("UIGradient", {
                     Rotation = 90,
                     Transparency = NumberSequence.new({
@@ -22713,10 +22727,15 @@ do
                     ZIndex = 3,
                     Parent = ChipsFrame,
                 })
-                New("UICorner", {
+                local ChipCorner = New("UICorner", {
                     CornerRadius = ResolveCorner(Info.ChipRadius or "Full", HalfCorner),
                     Parent = Chip,
                 })
+                if ChipCorner.CornerRadius.Scale > 0 then
+                    table.insert(Library.PillCorners, ChipCorner)
+                else
+                    table.insert(Library.Corners, ChipCorner)
+                end
                 New("UIPadding", {
                     PaddingLeft = UDim.new(0, 6),
                     PaddingRight = UDim.new(0, 16),
@@ -41441,6 +41460,13 @@ function Library:CreateWindow(WindowInfo)
             Padding = UDim.new(0, TabButtonsStyle.Gap),
             Parent = Tabs,
         })
+        table.insert(
+            Library.Corners,
+            New("UICorner", {
+                CornerRadius = Library:StyleCorner("CornerRadius"),
+                Parent = Tabs,
+            })
+        )
         New("UIPadding", {
             PaddingBottom = UDim.new(0, TabButtonsStyle.Padding),
             PaddingLeft = UDim.new(0, TabButtonsStyle.Padding),
@@ -41468,6 +41494,13 @@ function Library:CreateWindow(WindowInfo)
             PaddingTop = UDim.new(0, 0),
             Parent = Container,
         })
+        table.insert(
+            Library.Corners,
+            New("UICorner", {
+                CornerRadius = Library:StyleCorner("CornerRadius"),
+                Parent = Container,
+            })
+        )
 
         Library.WindowContainer = Container
     end
@@ -41479,9 +41512,22 @@ function Library:CreateWindow(WindowInfo)
     }
     local Fading = false
 
-    local function SetUICorner(UICorner, Corner, HalfValue)
+    local SpecificCornerShapes = setmetatable({}, { __mode = "k" })
+
+    local function SetUICorner(UICorner, Corner, HalfValue, RememberShape)
         local Current = UICorner[Corner]
-        if Current.Offset == 0 and Current.Scale == 0 then
+        local Shape = SpecificCornerShapes[UICorner]
+        local Rounded = Current.Offset ~= 0 or Current.Scale ~= 0
+
+        if RememberShape then
+            Shape = Shape or {}
+            Shape[Corner] = Rounded
+            SpecificCornerShapes[UICorner] = Shape
+        elseif Shape and Shape[Corner] ~= nil then
+            Rounded = Shape[Corner]
+        end
+
+        if not Rounded then
             return
         end
 
@@ -42681,11 +42727,12 @@ function Library:CreateWindow(WindowInfo)
             end
         end
 
+        local RememberShape = OldRadius > 0
         for _, UICorner in Library.SpecificCorners do
-            SetUICorner(UICorner, "TopRightRadius", RadiusHalf)
-            SetUICorner(UICorner, "TopLeftRadius", RadiusHalf)
-            SetUICorner(UICorner, "BottomRightRadius", RadiusHalf)
-            SetUICorner(UICorner, "BottomLeftRadius", RadiusHalf)
+            SetUICorner(UICorner, "TopRightRadius", RadiusHalf, RememberShape)
+            SetUICorner(UICorner, "TopLeftRadius", RadiusHalf, RememberShape)
+            SetUICorner(UICorner, "BottomRightRadius", RadiusHalf, RememberShape)
+            SetUICorner(UICorner, "BottomLeftRadius", RadiusHalf, RememberShape)
         end
 
         local PillUDim = Radius > 0 and UDim.new(1, 0) or UDim.new(0, 0)
@@ -43213,7 +43260,6 @@ function Library:CreateWindow(WindowInfo)
         local TabIconColumn = tonumber(TabStyle.IconColumn) or 30
         local TabTextSize = tonumber(TabStyle.TextSize) or 16
         local TabIdleTransparency = tonumber(TabStyle.TextTransparency) or 0.5
-        local TabCornerRadius = tonumber(TabStyle.CornerRadius) or TabButtonsStyle.CornerRadius
 
         local TabButton: TextButton
         local TabIndicator
@@ -43265,10 +43311,13 @@ function Library:CreateWindow(WindowInfo)
                 Text = "",
                 Parent = TabHolder,
             })
-            New("UICorner", {
-                CornerRadius = UDim.new(0, TabCornerRadius),
-                Parent = TabButton,
-            })
+            table.insert(
+                Library.Corners,
+                New("UICorner", {
+                    CornerRadius = Library:StyleCorner("CornerRadius"),
+                    Parent = TabButton,
+                })
+            )
             if TabButtonsStyle.Indicator then
                 TabIndicator = New("Frame", {
                     AnchorPoint = Vector2.new(1, 0.5),
@@ -46430,7 +46479,6 @@ function Library:CreateWindow(WindowInfo)
         local KeyTabIconColumn = tonumber(KeyTabStyle.IconColumn) or 30
         local KeyTabTextSize = tonumber(KeyTabStyle.TextSize) or 16
         local KeyTabIdleTransparency = tonumber(KeyTabStyle.TextTransparency) or 0.5
-        local KeyTabCornerRadius = tonumber(KeyTabStyle.CornerRadius) or TabButtonsStyle.CornerRadius
 
         Icon = if Icon == "key" then KeyIcon else Library:GetCustomIcon(Icon)
         do
@@ -46442,10 +46490,13 @@ function Library:CreateWindow(WindowInfo)
                 LayoutOrder = Order,
                 Parent = Tabs,
             })
-            New("UICorner", {
-                CornerRadius = UDim.new(0, KeyTabCornerRadius),
-                Parent = TabButton,
-            })
+            table.insert(
+                Library.Corners,
+                New("UICorner", {
+                    CornerRadius = Library:StyleCorner("CornerRadius"),
+                    Parent = TabButton,
+                })
+            )
 
             if TabButtonsStyle.Indicator then
                 TabIndicator = New("Frame", {
