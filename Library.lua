@@ -4602,24 +4602,35 @@ function Library:SafeCallback(Func: (...any) -> ...any, ...: any)
         return
     end
 
-    if (Library.BatchSilent or 0) > 0 then
-        return nil
-    end
+    local function Invoke(...)
+        local Result = table.pack(xpcall(Func, function(Error)
+            task.defer(error, debug.traceback(Error, 2))
+            if Library.NotifyOnError and Library.Notify then
+                Library:Notify(Error)
+            end
 
-    local Result = table.pack(xpcall(Func, function(Error)
-        task.defer(error, debug.traceback(Error, 2))
-        if Library.NotifyOnError and Library.Notify then
-            Library:Notify(Error)
+            return Error
+        end, ...))
+
+        if not Result[1] then
+            return nil
         end
 
-        return Error
-    end, ...))
+        return table.unpack(Result, 2, Result.n)
+    end
 
-    if not Result[1] then
+    -- While a config is being applied (silent batch), element callbacks are run in
+    -- their own threads so a callback that loops (e.g. a worker toggle) cannot block
+    -- the load, while still actually running the callback for applied values.
+    if (Library.BatchSilent or 0) > 0 then
+        local Args = table.pack(...)
+        task.spawn(function()
+            Invoke(table.unpack(Args, 1, Args.n))
+        end)
         return nil
     end
 
-    return table.unpack(Result, 2, Result.n)
+    return Invoke(...)
 end
 
 function GetOverlappingDraggable(UI: GuiObject, TargetPos: Vector2?)
