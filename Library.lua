@@ -30056,8 +30056,15 @@ local CalloutInfoDefaults = {
             Parent = Container,
         })
 
+        local function ResolveCardCorner()
+            return typeof(Library.StyleCorner) == "function"
+                    and Library:StyleCorner(Style.CornerRadius)
+                or UDim.new(0, Library.CornerRadius)
+        end
+
         local Card = New("Frame", {
             BackgroundColor3 = "MainColor",
+            ClipsDescendants = true,
             Size = UDim2.new(1, 0, 0, 0),
             Parent = Holder,
         })
@@ -30067,10 +30074,9 @@ local CalloutInfoDefaults = {
             Parent = Card,
         })
 
+        local CardCorner = ResolveCardCorner()
         local Corner = New("UICorner", {
-            CornerRadius = typeof(Library.StyleCorner) == "function"
-                    and Library:StyleCorner(Style.CornerRadius)
-                or UDim.new(0, Library.CornerRadius),
+            CornerRadius = CardCorner,
             Parent = Card,
         })
         table.insert(Library.Corners, Corner)
@@ -30081,6 +30087,11 @@ local CalloutInfoDefaults = {
             ZIndex = 2,
             Parent = Card,
         })
+        local AccentCorner = New("UICorner", {
+            CornerRadius = CardCorner,
+            Parent = AccentBar,
+        })
+        table.insert(Library.Corners, AccentCorner)
 
         local IconImg
         if HasIconSpec then
@@ -30460,9 +30471,9 @@ local CalloutInfoDefaults = {
                         Style[Key] = Value
                     end
                 end
-                Corner.CornerRadius = typeof(Library.StyleCorner) == "function"
-                        and Library:StyleCorner(Style.CornerRadius)
-                    or UDim.new(0, Library.CornerRadius)
+                local ResolvedCorner = ResolveCardCorner()
+                Corner.CornerRadius = ResolvedCorner
+                AccentCorner.CornerRadius = ResolvedCorner
                 AccentBar.Size = UDim2.new(0, Style.AccentWidth, 1, 0)
                 Layout()
                 if not Groupbox.Destroyed then
@@ -34176,6 +34187,9 @@ end
         local IconSize = tonumber(Style.IconSize) or 16
         local RowTextTransparency = tonumber(Style.RowTextTransparency) or 0.5
         local HoverTransparency = tonumber(Style.HoverTransparency) or 0.86
+        local PanelCorner = ExtrasDCorner(Style.CornerRadius)
+        local HalfCorner = UDim.new(PanelCorner.Scale, PanelCorner.Offset / 2)
+        local MarkerCorner = Library.CornerRadius > 0 and UDim.new(1, 0) or UDim.new(0, 0)
 
         local ListBox = {
             Connections = {},
@@ -34244,6 +34258,13 @@ end
                 Color = Style.Stroke,
                 Parent = SearchBox,
             })
+            table.insert(
+                Library.Corners,
+                New("UICorner", {
+                    CornerRadius = HalfCorner,
+                    Parent = SearchBox,
+                })
+            )
             New("UIPadding", {
                 PaddingLeft = UDim.new(0, 8),
                 PaddingRight = UDim.new(0, 8),
@@ -34264,7 +34285,7 @@ end
         table.insert(
             Library.Corners,
             New("UICorner", {
-                CornerRadius = ExtrasDCorner(Style.CornerRadius),
+                CornerRadius = PanelCorner,
                 Parent = Scroll,
             })
         )
@@ -34386,6 +34407,13 @@ end
                 Text = "",
                 Parent = Scroll,
             })
+            table.insert(
+                Library.Corners,
+                New("UICorner", {
+                    CornerRadius = HalfCorner,
+                    Parent = Row.Button,
+                })
+            )
 
             Row.Marker = New("Frame", {
                 BackgroundColor3 = Style.AccentColor,
@@ -34394,6 +34422,13 @@ end
                 Visible = false,
                 Parent = Row.Button,
             })
+            table.insert(
+                Library.PillCorners,
+                New("UICorner", {
+                    CornerRadius = MarkerCorner,
+                    Parent = Row.Marker,
+                })
+            )
 
             Row.Icon = New("ImageLabel", {
                 BackgroundTransparency = 1,
@@ -34942,7 +34977,7 @@ end
         })
 
         if Style.ShowAxis ~= false then
-            New("Frame", {
+            local Axis = New("Frame", {
                 AnchorPoint = Vector2.new(0, 1),
                 BackgroundColor3 = Style.AxisColor or "OutlineColor",
                 BorderSizePixel = 0,
@@ -34951,6 +34986,13 @@ end
                 ZIndex = 3,
                 Parent = Plot,
             })
+            table.insert(
+                Library.PillCorners,
+                New("UICorner", {
+                    CornerRadius = Library.CornerRadius > 0 and UDim.new(1, 0) or UDim.new(0, 0),
+                    Parent = Axis,
+                })
+            )
         end
 
         local Bars = {}
@@ -34979,6 +35021,13 @@ end
                 Visible = false,
                 Parent = Plot,
             })
+            table.insert(
+                Library.Corners,
+                New("UICorner", {
+                    CornerRadius = UDim.new(0, Library.CornerRadius / 2),
+                    Parent = Bar,
+                })
+            )
             Bars[Slot] = Bar
             return Bar
         end
@@ -36099,7 +36148,7 @@ end
             })
 
             table.insert(
-                Library.Corners,
+                Library.PillCorners,
                 New("UICorner", {
                     CornerRadius = UDim.new(1, 0),
                     Parent = Arrow,
@@ -36198,10 +36247,13 @@ end
                     Text = "",
                     Parent = DotsHolder,
                 })
-                New("UICorner", {
-                    CornerRadius = UDim.new(1, 0),
-                    Parent = Dot,
-                })
+                table.insert(
+                    Library.PillCorners,
+                    New("UICorner", {
+                        CornerRadius = UDim.new(1, 0),
+                        Parent = Dot,
+                    })
+                )
                 Dot.Activated:Connect(function()
                     if Gallery.Destroyed then
                         return
@@ -42427,6 +42479,13 @@ function Library:CreateWindow(WindowInfo)
     local GradientSurfaces = setmetatable({}, { __mode = "k" })
     Library.GradientSurfaces = GradientSurfaces
 
+    local SurfaceCornerFields = {
+        "TopLeftRadius",
+        "TopRightRadius",
+        "BottomRightRadius",
+        "BottomLeftRadius",
+    }
+
     local function ResolveGradientSurfaceColor(Key)
         if typeof(Key) == "Color3" then
             return Key
@@ -42462,39 +42521,218 @@ function Library:CreateWindow(WindowInfo)
         end
     end
 
-    local function SyncGradientSurface(Surface)
+    -- The window paints an opaque scheme base and then lays a white frame whose UIGradient
+    -- (scheme AccentColor -> BackgroundColor, low alpha via the 0.75-1 transparency floor)
+    -- fades an accent sheen over it. Surfaces reproduce that exact recipe: target keeps its
+    -- opaque scheme base colour and gets a clipped overlay layer with the same gradient.
+    local function CombineSurfaceTransparency(Sequence, BackgroundTransparency)
+        if typeof(Sequence) ~= "NumberSequence" then
+            Sequence = NumberSequence.new(0)
+        end
+        local Alpha = typeof(BackgroundTransparency) == "number" and math.clamp(BackgroundTransparency, 0, 1) or 0
+        if Alpha <= 0 then
+            return Sequence
+        end
+        local Keypoints = {}
+        for _, Keypoint in ipairs(Sequence.Keypoints) do
+            local Value = 1 - (1 - math.clamp(Keypoint.Value, 0, 1)) * (1 - Alpha)
+            table.insert(Keypoints, NumberSequenceKeypoint.new(Keypoint.Time, math.clamp(Value, 0, 1), 0))
+        end
+        if #Keypoints == 0 then
+            return NumberSequence.new(1)
+        end
+        local Success, Result = pcall(NumberSequence.new, Keypoints)
+        return Success and Result or NumberSequence.new(1)
+    end
+
+    local function ReadCornerUDim(Corner, Field)
+        local Ok, Value = pcall(function()
+            return Corner[Field]
+        end)
+        if Ok and typeof(Value) == "UDim" then
+            return Value
+        end
+        return nil
+    end
+
+    local function CopySurfaceCorner(Surface)
+        local Corner = Surface.Corner
+        if typeof(Corner) ~= "Instance" or not Corner.Parent then
+            return
+        end
         local Target = Surface.Target
+        local TargetCorner = typeof(Target) == "Instance" and Target:FindFirstChildOfClass("UICorner") or nil
+        local Base = TargetCorner and ReadCornerUDim(TargetCorner, "CornerRadius") or UDim.new(0, 0)
+        Corner.CornerRadius = Base
+        for _, Field in ipairs(SurfaceCornerFields) do
+            local Value = TargetCorner and ReadCornerUDim(TargetCorner, Field) or nil
+            pcall(function()
+                Corner[Field] = Value or Base
+            end)
+        end
+    end
+
+    local function BindSurfaceCorner(Surface)
+        local Target = Surface.Target
+        local TargetCorner = typeof(Target) == "Instance" and Target:FindFirstChildOfClass("UICorner") or nil
+        if Surface.CornerSource == TargetCorner then
+            return
+        end
+        for _, Connection in ipairs(Surface.CornerConnections or {}) do
+            if typeof(Connection) == "RBXScriptConnection" then
+                Connection:Disconnect()
+            end
+        end
+        Surface.CornerSource = TargetCorner
+        Surface.CornerConnections = nil
+        if typeof(TargetCorner) ~= "Instance" then
+            return
+        end
+        local Connections = {}
+        for _, Field in ipairs(SurfaceCornerFields) do
+            local Ok, Signal = pcall(function()
+                return TargetCorner:GetPropertyChangedSignal(Field)
+            end)
+            if Ok and typeof(Signal) == "RBXScriptSignal" then
+                table.insert(Connections, Signal:Connect(function()
+                    CopySurfaceCorner(Surface)
+                end))
+            end
+        end
+        local Ok, Signal = pcall(function()
+            return TargetCorner:GetPropertyChangedSignal("CornerRadius")
+        end)
+        if Ok and typeof(Signal) == "RBXScriptSignal" then
+            table.insert(Connections, Signal:Connect(function()
+                CopySurfaceCorner(Surface)
+            end))
+        end
+        Surface.CornerConnections = Connections
+    end
+
+    local function SurfaceLayerZIndex(Target, Layer)
+        local Desired = Target.ZIndex
+        local Lowest = nil
+        for _, Child in ipairs(Target:GetChildren()) do
+            if Child ~= Layer and Child:IsA("GuiObject") then
+                local Z = Child.ZIndex
+                if typeof(Z) == "number" and (Lowest == nil or Z < Lowest) then
+                    Lowest = Z
+                end
+            end
+        end
+        if Lowest ~= nil and Lowest <= Desired then
+            return math.max(0, Lowest - 1)
+        end
+        return Desired
+    end
+
+    local function EnsureSurfaceLayer(Surface)
+        local Target = Surface.Target
+        local Layer = Surface.Layer
+        if typeof(Layer) ~= "Instance" or not Layer.Parent then
+            Layer = Target:FindFirstChild("SurfaceGradientLayer")
+            if not Layer or not Layer:IsA("GuiObject") then
+                Layer = New("Frame", {
+                    Name = "SurfaceGradientLayer",
+                    BackgroundColor3 = Color3.new(1, 1, 1),
+                    BackgroundTransparency = 0,
+                    BorderSizePixel = 0,
+                    ClipsDescendants = true,
+                    Position = UDim2.fromScale(0, 0),
+                    Size = UDim2.fromScale(1, 1),
+                    ZIndex = Target.ZIndex,
+                    Parent = Target,
+                })
+            end
+            Surface.Layer = Layer
+        end
         local Gradient = Surface.Gradient
+        if typeof(Gradient) ~= "Instance" or not Gradient.Parent then
+            Gradient = Layer:FindFirstChildOfClass("UIGradient")
+            if not Gradient then
+                Gradient = New("UIGradient", {
+                    Name = "SurfaceGradient",
+                    Parent = Layer,
+                })
+            end
+            Surface.Gradient = Gradient
+        end
+        local Corner = Surface.Corner
+        if typeof(Corner) ~= "Instance" or not Corner.Parent then
+            Corner = Layer:FindFirstChildOfClass("UICorner")
+            if not Corner then
+                Corner = New("UICorner", {
+                    CornerRadius = UDim.new(0, 0),
+                    Parent = Layer,
+                })
+            end
+            if not table.find(Library.Corners, Corner) then
+                table.insert(Library.Corners, Corner)
+            end
+            Surface.Corner = Corner
+        end
+        if Surface.Handle then
+            Surface.Handle.Layer = Layer
+            Surface.Handle.Gradient = Surface.Gradient
+            Surface.Handle.Corner = Corner
+        end
+        return Layer, Surface.Gradient
+    end
+
+    local function SyncGradientSurface(Surface, Light)
+        local Target = Surface.Target
         if typeof(Target) ~= "Instance" or not Target.Parent then
             if typeof(Target) == "Instance" then
                 GradientSurfaces[Target] = nil
             end
             return
         end
+        local Layer, Gradient = EnsureSurfaceLayer(Surface)
+        if typeof(Layer) ~= "Instance" or not Layer.Parent then
+            return
+        end
         if typeof(Gradient) ~= "Instance" or not Gradient.Parent then
-            GradientSurfaces[Target] = nil
             return
         end
 
+        Layer.ZIndex = SurfaceLayerZIndex(Target, Layer)
+
         if GradientEnabled then
+            if not Light then
+                local BaseKey = Surface.BaseColorKey
+                local Resolved = ResolveGradientSurfaceColor(BaseKey)
+                if Resolved then
+                    Target.BackgroundColor3 = Resolved
+                end
+                if typeof(BaseKey) == "string" then
+                    SetSurfaceRegistryColor(Target, BaseKey)
+                end
+                BindSurfaceCorner(Surface)
+                CopySurfaceCorner(Surface)
+            end
             local Settings = WindowGradientSettings()
-            SetSurfaceRegistryColor(Target, nil)
-            Target.BackgroundColor3 = Color3.new(1, 1, 1)
+            Layer.Visible = true
+            Layer.BackgroundColor3 = Color3.new(1, 1, 1)
+            Layer.BackgroundTransparency = 0
             Gradient.Enabled = true
             Gradient.Color = Settings.Color
             Gradient.Rotation = Settings.Rotation
-            Gradient.Transparency = NumberSequence.new(0)
+            Gradient.Transparency = CombineSurfaceTransparency(Settings.Transparency, Target.BackgroundTransparency)
         else
+            Layer.Visible = false
             Gradient.Enabled = false
-            local BaseKey = Surface.BaseColorKey
-            local Resolved = ResolveGradientSurfaceColor(BaseKey)
-            if Resolved then
-                Target.BackgroundColor3 = Resolved
-            end
-            if typeof(BaseKey) == "string" then
-                SetSurfaceRegistryColor(Target, BaseKey)
-            elseif BaseKey ~= nil then
-                SetSurfaceRegistryColor(Target, nil)
+            if not Light then
+                local BaseKey = Surface.BaseColorKey
+                local Resolved = ResolveGradientSurfaceColor(BaseKey)
+                if Resolved then
+                    Target.BackgroundColor3 = Resolved
+                end
+                if typeof(BaseKey) == "string" then
+                    SetSurfaceRegistryColor(Target, BaseKey)
+                elseif BaseKey ~= nil then
+                    SetSurfaceRegistryColor(Target, nil)
+                end
             end
         end
     end
@@ -42522,23 +42760,17 @@ function Library:CreateWindow(WindowInfo)
         end
 
         local Surface = GradientSurfaces[Target]
-        local Gradient = Surface and Surface.Gradient
-        if typeof(Gradient) ~= "Instance" or not Gradient.Parent then
-            Gradient = Target:FindFirstChild("SurfaceGradient")
-            if not Gradient or not Gradient:IsA("UIGradient") then
-                Gradient = New("UIGradient", {
-                    Name = "SurfaceGradient",
-                    Parent = Target,
-                })
-            end
-        end
-
         if not Surface then
-            Surface = {}
+            local Legacy = Target:FindFirstChild("SurfaceGradient")
+            if Legacy and Legacy:IsA("UIGradient") then
+                Legacy:Destroy()
+            end
+            Surface = {
+                Target = Target,
+                Connections = {},
+            }
             local Handle = {
                 Target = Target,
-                Gradient = Gradient,
-                BaseColorKey = BaseColorKey,
             }
             function Handle:Refresh()
                 SyncGradientSurface(Surface)
@@ -42552,18 +42784,60 @@ function Library:CreateWindow(WindowInfo)
             end
             function Handle:Destroy()
                 GradientSurfaces[Target] = nil
-                SetSurfaceRegistryColor(Target, nil)
-                if typeof(Gradient) == "Instance" and Gradient.Parent then
-                    Gradient:Destroy()
+                for _, Connection in ipairs(Surface.Connections or {}) do
+                    if typeof(Connection) == "RBXScriptConnection" then
+                        Connection:Disconnect()
+                    end
                 end
+                for _, Connection in ipairs(Surface.CornerConnections or {}) do
+                    if typeof(Connection) == "RBXScriptConnection" then
+                        Connection:Disconnect()
+                    end
+                end
+                Surface.Connections = {}
+                Surface.CornerConnections = {}
+                local Corner = Surface.Corner
+                if typeof(Corner) == "Instance" then
+                    local Index = table.find(Library.Corners, Corner)
+                    if Index then
+                        table.remove(Library.Corners, Index)
+                    end
+                end
+                SetSurfaceRegistryColor(Target, nil)
+                local Layer = Surface.Layer
+                if typeof(Layer) == "Instance" and Layer.Parent then
+                    Layer:Destroy()
+                end
+                Surface.Layer = nil
+                Surface.Gradient = nil
+                Surface.Corner = nil
             end
             Surface.Handle = Handle
             GradientSurfaces[Target] = Surface
+
+            local Connections = Surface.Connections
+            local Ok, TransparencySignal = pcall(function()
+                return Target:GetPropertyChangedSignal("BackgroundTransparency")
+            end)
+            if Ok and typeof(TransparencySignal) == "RBXScriptSignal" then
+                table.insert(Connections, TransparencySignal:Connect(function()
+                    SyncGradientSurface(Surface, true)
+                end))
+            end
+            local OkZ, ZIndexSignal = pcall(function()
+                return Target:GetPropertyChangedSignal("ZIndex")
+            end)
+            if OkZ and typeof(ZIndexSignal) == "RBXScriptSignal" then
+                table.insert(Connections, ZIndexSignal:Connect(function()
+                    local Layer = Surface.Layer
+                    if typeof(Layer) == "Instance" and Layer.Parent then
+                        Layer.ZIndex = SurfaceLayerZIndex(Target, Layer)
+                    end
+                end))
+            end
         end
 
         Surface.Target = Target
-        Surface.Gradient = Gradient
-        Surface.Handle.Gradient = Gradient
         if BaseColorKey ~= nil then
             Surface.BaseColorKey = BaseColorKey
             Surface.Handle.BaseColorKey = BaseColorKey
@@ -42742,6 +43016,7 @@ function Library:CreateWindow(WindowInfo)
 
         Library.CornerRadius = Radius
         WindowInfo.CornerRadius = Radius
+        Library:RefreshGradientSurfaces()
 
         UpdateGlowShape()
 
