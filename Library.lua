@@ -5619,7 +5619,9 @@ function Library:MakeBoxPopOut(Box: any, Options: {
             NearPlaceholder = (FloatCenter - PlaceholderCenter).Magnitude <= Library.PopOutSnapDistance
         end
 
-        if NearPlaceholder or (DidMove and not IsScreenPointOutsideMain(FloatCenter)) then
+        -- Only dock again when dropped on the placeholder; anywhere else the
+        -- float stays where the user put it (and can be dragged again freely).
+        if NearPlaceholder then
             Box:SetPoppedOut(false)
         end
     end
