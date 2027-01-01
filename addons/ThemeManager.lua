@@ -3738,37 +3738,6 @@ do
             Rounding = 2,
         })
 
-        --// Background image \\--
-        groupbox:AddDivider()
-        groupbox:AddLabel("Background Image", true)
-        groupbox:AddInput("ThemeManager_BackgroundImage", {
-            Text = "Image (id or URL):",
-            Placeholder = "rbxassetid:// or https://",
-        })
-        groupbox:AddButton("Apply Background", Guarded(function()
-            local value = self:_ControlValue("ThemeManager_BackgroundImage")
-            if type(value) ~= "string" then
-                value = ""
-            end
-            self.BackgroundState.Image = TrimString(value)
-            self:ApplyBackgroundState(self:_ReadBackgroundControls())
-        end)):AddButton("Clear Background", Guarded(function()
-            self.BackgroundState.Image = ""
-            self:_SetControlValue("ThemeManager_BackgroundImage", "")
-            self:ApplyBackgroundState(self:_ReadBackgroundControls())
-        end))
-        groupbox:AddSlider("ThemeManager_BgTransparency", {
-            Text = "Background Visibility",
-            Default = DEFAULT_BACKGROUND.ImageTransparency,
-            Min = 0,
-            Max = 1,
-            Rounding = 2,
-        })
-        groupbox:AddDropdown("ThemeManager_BgScale", {
-            Text = "Background Fit:",
-            Default = "Stretch",
-            Values = { "Stretch", "Fit", "Crop", "Tile" },
-        })
 
         --// Theme library \\--
         groupbox:AddDivider()
