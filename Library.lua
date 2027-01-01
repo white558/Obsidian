@@ -8656,39 +8656,43 @@ local TooltipStyleDefaults = {
     CornerRadius = "Half",
     TextSize = 14,
     TitleTextSize = 15,
-    PaddingTop = 2,
-    PaddingBottom = 2,
-    PaddingLeft = 4,
-    PaddingRight = 4,
+    PaddingTop = 6,
+    PaddingBottom = 6,
+    PaddingLeft = 8,
+    PaddingRight = 8,
     ShowTime = 0.22,
     HideTime = 0.12,
     StartScale = 0.85,
     ShowStyle = Enum.EasingStyle.Quint,
-    Gap = 1,
+    Gap = 3,
     IconSize = 14,
-    IconSpacing = 5,
+    IconSpacing = 6,
     MaxWidth = 260,
     EdgeMargin = 6,
-    OffsetX = 14,
-    OffsetY = 12,
+    OffsetX = 0,
+    OffsetY = 0,
     CursorOffsetX = 8,
     CursorOffsetY = 8,
     Delay = 0.25,
     Flip = true,
-    FollowCursor = true,
+    Placement = "Auto",
+    PlacementGap = 6,
+    FollowCursor = false,
     Background = "BackgroundColor",
     TextColor = "FontColor",
     TitleColor = "FontColor",
     IconColor = "FontColor",
     Stroke = "OutlineColor",
+    StrokeThickness = 1,
 }
 
 Library.TooltipConfig = Library.TooltipConfig or {
     Delay = 0.25,
-    FollowCursor = true,
+    FollowCursor = false,
     Flip = true,
     MaxWidth = 260,
     EdgeMargin = 6,
+    PlacementGap = 6,
 }
 
 local TooltipVariantIcons = {
@@ -8699,6 +8703,7 @@ local TooltipVariantIcons = {
 }
 
 local TooltipFrame = New("Frame", {
+    AnchorPoint = Vector2.zero,
     AutomaticSize = Enum.AutomaticSize.None,
     BackgroundColor3 = "BackgroundColor",
     BorderSizePixel = 0,
@@ -8708,20 +8713,19 @@ local TooltipFrame = New("Frame", {
     Parent = ScreenGui,
 })
 local TooltipPadding = New("UIPadding", {
-    PaddingBottom = UDim.new(0, 2),
-    PaddingLeft = UDim.new(0, 4),
-    PaddingRight = UDim.new(0, 4),
-    PaddingTop = UDim.new(0, 2),
+    PaddingBottom = UDim.new(0, 6),
+    PaddingLeft = UDim.new(0, 8),
+    PaddingRight = UDim.new(0, 8),
+    PaddingTop = UDim.new(0, 6),
     Parent = TooltipFrame,
 })
-table.insert(
-    Library.Scales,
-    New("UIScale", {
-        Parent = TooltipFrame,
-    })
-)
+local TooltipScale = New("UIScale", {
+    Parent = TooltipFrame,
+})
+table.insert(Library.Scales, TooltipScale)
 local TooltipStroke = New("UIStroke", {
     Color = "OutlineColor",
+    Thickness = 1,
     Parent = TooltipFrame,
 })
 local TooltipCorner = New("UICorner", {
@@ -8749,6 +8753,7 @@ local TooltipTitle = New("TextLabel", {
     Text = "",
     TextSize = 15,
     TextWrapped = true,
+    TextXAlignment = Enum.TextXAlignment.Left,
     Visible = false,
     ZIndex = 30,
     Parent = TooltipFrame,
@@ -8760,6 +8765,7 @@ TooltipLabel = New("TextLabel", {
     Text = "",
     TextSize = 14,
     TextWrapped = true,
+    TextXAlignment = Enum.TextXAlignment.Left,
     Visible = false,
     ZIndex = 30,
     Parent = TooltipFrame,
@@ -8791,6 +8797,7 @@ local function ShowTooltip(Style)
         TooltipFrame.BackgroundTransparency = 0
         TooltipLabel.TextTransparency = 0
         TooltipTitle.TextTransparency = 0
+        TooltipIcon.ImageTransparency = 0
         TooltipStroke.Transparency = 0
         TooltipFrame.Visible = true
         return
@@ -8802,6 +8809,7 @@ local function ShowTooltip(Style)
     TooltipFrame.BackgroundTransparency = 1
     TooltipLabel.TextTransparency = 1
     TooltipTitle.TextTransparency = 1
+    TooltipIcon.ImageTransparency = 1
     TooltipStroke.Transparency = 1
     TooltipFrame.Visible = true
 
@@ -8809,13 +8817,15 @@ local function ShowTooltip(Style)
     local Body = TweenService:Create(TooltipFrame, TweenInformation, { BackgroundTransparency = 0 })
     local TextTween = TweenService:Create(TooltipLabel, TweenInformation, { TextTransparency = 0 })
     local TitleTween = TweenService:Create(TooltipTitle, TweenInformation, { TextTransparency = 0 })
+    local IconTween = TweenService:Create(TooltipIcon, TweenInformation, { ImageTransparency = 0 })
     local Stroke = TweenService:Create(TooltipStroke, TweenInformation, { Transparency = 0 })
 
-    TooltipTweens = { Scale, Body, TextTween, TitleTween, Stroke }
+    TooltipTweens = { Scale, Body, TextTween, TitleTween, IconTween, Stroke }
     Scale:Play()
     Body:Play()
     TextTween:Play()
     TitleTween:Play()
+    IconTween:Play()
     Stroke:Play()
 end
 
@@ -8841,9 +8851,10 @@ local function HideTooltip(Style)
     local Body = TweenService:Create(TooltipFrame, TweenInformation, { BackgroundTransparency = 1 })
     local TextTween = TweenService:Create(TooltipLabel, TweenInformation, { TextTransparency = 1 })
     local TitleTween = TweenService:Create(TooltipTitle, TweenInformation, { TextTransparency = 1 })
+    local IconTween = TweenService:Create(TooltipIcon, TweenInformation, { ImageTransparency = 1 })
     local Stroke = TweenService:Create(TooltipStroke, TweenInformation, { Transparency = 1 })
 
-    TooltipTweens = { Scale, Body, TextTween, TitleTween, Stroke }
+    TooltipTweens = { Scale, Body, TextTween, TitleTween, IconTween, Stroke }
     Body.Completed:Once(function(State)
         if State ~= Enum.PlaybackState.Completed or AnimId ~= TooltipAnimId then
             return
@@ -8854,6 +8865,7 @@ local function HideTooltip(Style)
     Body:Play()
     TextTween:Play()
     TitleTween:Play()
+    IconTween:Play()
     Stroke:Play()
 end
 
@@ -8870,9 +8882,12 @@ local CursorConnection: RBXScriptConnection? = nil
 
 local function ApplyThemedProperty(Instance: Instance, Property: string, Value: any)
     local Registry = Library.Registry[Instance]
-    if Registry then
-        Registry[Property] = Value
+    if not Registry then
+        Registry = {}
+        Library.Registry[Instance] = Registry
     end
+    Registry[Property] = Value
+
     local Resolved = OverlayResolveColor(Value)
     if Resolved ~= nil then
         pcall(function()
@@ -8909,17 +8924,18 @@ end
 local function ApplyTooltipStyle(Content, Style)
     local VariantColor = ResolveVariantColor(Content.Variant)
 
-    ApplyThemedProperty(TooltipFrame, "BackgroundColor3", Style.Background)
-    ApplyThemedProperty(TooltipLabel, "TextColor3", Style.TextColor)
-    ApplyThemedProperty(TooltipTitle, "TextColor3", Style.TitleColor)
-    ApplyThemedProperty(TooltipIcon, "ImageColor3", Content.IconColor or Style.IconColor)
-    ApplyThemedProperty(TooltipStroke, "Color", VariantColor or Style.Stroke)
+    ApplyThemedProperty(TooltipFrame, "BackgroundColor3", Style.Background or "BackgroundColor")
+    ApplyThemedProperty(TooltipLabel, "TextColor3", Style.TextColor or "FontColor")
+    ApplyThemedProperty(TooltipTitle, "TextColor3", Style.TitleColor or Style.TextColor or "FontColor")
+    ApplyThemedProperty(TooltipIcon, "ImageColor3", Content.IconColor or Style.IconColor or "FontColor")
+    ApplyThemedProperty(TooltipStroke, "Color", VariantColor or Style.Stroke or "OutlineColor")
+    TooltipStroke.Thickness = tonumber(Style.StrokeThickness) or 1
     TooltipStroke.Transparency = 0
 
-    TooltipPadding.PaddingTop = UDim.new(0, tonumber(Style.PaddingTop) or 2)
-    TooltipPadding.PaddingBottom = UDim.new(0, tonumber(Style.PaddingBottom) or 2)
-    TooltipPadding.PaddingLeft = UDim.new(0, tonumber(Style.PaddingLeft) or 4)
-    TooltipPadding.PaddingRight = UDim.new(0, tonumber(Style.PaddingRight) or 4)
+    TooltipPadding.PaddingTop = UDim.new(0, tonumber(Style.PaddingTop) or 6)
+    TooltipPadding.PaddingBottom = UDim.new(0, tonumber(Style.PaddingBottom) or 6)
+    TooltipPadding.PaddingLeft = UDim.new(0, tonumber(Style.PaddingLeft) or 8)
+    TooltipPadding.PaddingRight = UDim.new(0, tonumber(Style.PaddingRight) or 8)
     TooltipCorner.CornerRadius = OverlayStyleCorner(Style.CornerRadius, Library.CornerRadius / 2)
 end
 
@@ -8936,6 +8952,24 @@ MeasureText = function(Text: string?, FontFace: any, TextSize: number, Width: nu
     return tonumber(X) or 0, tonumber(Y) or 0
 end
 
+local function ResolveIconData(Content)
+    local IconRef = Content.Icon
+    if IconRef == nil then
+        IconRef = TooltipVariantIcons[Content.Variant]
+    end
+    if IconRef == nil then
+        return nil
+    end
+    if typeof(IconRef) == "table" and IconRef.Url then
+        return IconRef
+    end
+    local Ok, Resolved = pcall(Library.GetCustomIcon, Library, IconRef)
+    if Ok and Resolved then
+        return Resolved
+    end
+    return nil
+end
+
 local function ApplyTooltipLayout(Content, Style)
     local MaxWidth = math.max(40, tonumber(Content.MaxWidth) or tonumber(Style.MaxWidth) or 260)
     local Text = Content.Text
@@ -8947,73 +8981,70 @@ local function ApplyTooltipLayout(Content, Style)
         Title = nil
     end
 
-    local IconRef = Content.Icon
-    if IconRef == nil then
-        IconRef = TooltipVariantIcons[Content.Variant]
-    end
-    local IconData = nil
-    if IconRef ~= nil then
-        if typeof(IconRef) == "table" and IconRef.Url then
-            IconData = IconRef
-        else
-            local Ok, Resolved = pcall(Library.GetCustomIcon, Library, IconRef)
-            if Ok then
-                IconData = Resolved
-            end
-        end
-    end
+    local IconData = ResolveIconData(Content)
 
     local TextSize = tonumber(Style.TextSize) or 14
     local TitleSize = tonumber(Style.TitleTextSize) or 15
     local IconSize = tonumber(Style.IconSize) or 14
-    local IconSpacing = tonumber(Style.IconSpacing) or 5
+    local IconSpacing = tonumber(Style.IconSpacing) or 6
     local FontFace = TooltipLabel.FontFace
 
-    local TitleWidth, TitleHeight = MeasureText(Title, FontFace, TitleSize, MaxWidth)
-    local TextWidth, TextHeight = MeasureText(Text, FontFace, TextSize, MaxWidth)
-
-    if Title and TitleHeight <= 0 then
-        TitleHeight = TitleSize + 2
-        TitleWidth = math.min(MaxWidth, #Title * TitleSize * 0.6)
-    end
-    if Text and TextHeight <= 0 then
-        TextHeight = TextSize + 2
-        TextWidth = math.min(MaxWidth, #Text * TextSize * 0.6)
-    end
-
-    local ContentWidth = math.min(MaxWidth, math.max(TitleWidth, TextWidth))
-    if (Title or Text) and ContentWidth <= 0 then
-        ContentWidth = 1
-    end
+    local PadLeft = tonumber(Style.PaddingLeft) or 8
+    local PadRight = tonumber(Style.PaddingRight) or 8
+    local PadTop = tonumber(Style.PaddingTop) or 6
+    local PadBottom = tonumber(Style.PaddingBottom) or 6
+    local RowGap = (Title and Text) and (tonumber(Style.Gap) or 3) or 0
 
     local IconColumn = 0
     if IconData then
         IconColumn = IconSize + IconSpacing
     end
 
-    local PadLeft = tonumber(Style.PaddingLeft) or 4
-    local PadRight = tonumber(Style.PaddingRight) or 4
-    local PadTop = tonumber(Style.PaddingTop) or 2
-    local PadBottom = tonumber(Style.PaddingBottom) or 2
-    local Gap = (Title and Text) and (tonumber(Style.Gap) or 1) or 0
+    local WrapWidth = math.max(20, MaxWidth - PadLeft - PadRight - IconColumn)
 
-    local ContentHeight = 0
+    local TitleWidth, TitleHeight = MeasureText(Title, FontFace, TitleSize, WrapWidth)
+    local TextWidth, TextHeight = MeasureText(Text, FontFace, TextSize, WrapWidth)
+
+    if Title and TitleHeight <= 0 then
+        TitleHeight = TitleSize + 2
+        TitleWidth = math.min(WrapWidth, #Title * TitleSize * 0.6)
+    end
+    if Text and TextHeight <= 0 then
+        TextHeight = TextSize + 2
+        TextWidth = math.min(WrapWidth, #Text * TextSize * 0.6)
+    end
+
+    local TitleRow = 0
     if Title then
-        ContentHeight += TitleHeight
+        TitleRow = math.max(1, math.ceil(TitleHeight))
     end
+    local TextRow = 0
     if Text then
-        ContentHeight += (Title and Gap or 0) + TextHeight
+        TextRow = math.max(1, math.ceil(TextHeight))
     end
-    if IconData then
-        ContentHeight = math.max(ContentHeight, IconSize)
+
+    local ContentWidth = math.max(TitleWidth, TextWidth)
+    if not Title and not Text and IconData then
+        ContentWidth = IconSize
     end
+    ContentWidth = math.clamp(math.ceil(ContentWidth), 1, WrapWidth)
+
+    local ContentHeight = TitleRow + RowGap + TextRow
+    if ContentHeight <= 0 and IconData then
+        ContentHeight = IconSize
+    end
+
+    local TitleY = PadTop
+    local TextY = PadTop + TitleRow + RowGap
 
     if Title then
         TooltipTitle.Visible = true
         TooltipTitle.Text = Title
         TooltipTitle.TextSize = TitleSize
-        TooltipTitle.Position = UDim2.fromOffset(PadLeft + IconColumn, PadTop)
-        TooltipTitle.Size = UDim2.fromOffset(ContentWidth, TitleHeight)
+        TooltipTitle.TextWrapped = true
+        TooltipTitle.TextXAlignment = Enum.TextXAlignment.Left
+        TooltipTitle.Position = UDim2.fromOffset(PadLeft + IconColumn, TitleY)
+        TooltipTitle.Size = UDim2.fromOffset(ContentWidth, TitleRow)
     else
         TooltipTitle.Visible = false
         TooltipTitle.Text = ""
@@ -9023,8 +9054,10 @@ local function ApplyTooltipLayout(Content, Style)
         TooltipLabel.Visible = true
         TooltipLabel.Text = Text
         TooltipLabel.TextSize = TextSize
-        TooltipLabel.Position = UDim2.fromOffset(PadLeft + IconColumn, PadTop + (Title and TitleHeight + Gap or 0))
-        TooltipLabel.Size = UDim2.fromOffset(ContentWidth, TextHeight)
+        TooltipLabel.TextWrapped = true
+        TooltipLabel.TextXAlignment = Enum.TextXAlignment.Left
+        TooltipLabel.Position = UDim2.fromOffset(PadLeft + IconColumn, TextY)
+        TooltipLabel.Size = UDim2.fromOffset(ContentWidth, TextRow)
     else
         TooltipLabel.Visible = false
         TooltipLabel.Text = ""
@@ -9033,7 +9066,15 @@ local function ApplyTooltipLayout(Content, Style)
     if IconData then
         TooltipIcon.Visible = true
         Library:ApplyLucideIcon(TooltipIcon, IconData)
-        TooltipIcon.Position = UDim2.fromOffset(PadLeft, PadTop)
+        local IconY
+        if Title then
+            IconY = PadTop + (TitleRow - IconSize) / 2
+        elseif Text then
+            IconY = PadTop + (TextRow - IconSize) / 2
+        else
+            IconY = PadTop + (ContentHeight - IconSize) / 2
+        end
+        TooltipIcon.Position = UDim2.fromOffset(PadLeft, math.floor(IconY + 0.5))
         TooltipIcon.Size = UDim2.fromOffset(IconSize, IconSize)
     else
         TooltipIcon.Visible = false
@@ -9044,42 +9085,181 @@ local function ApplyTooltipLayout(Content, Style)
     TooltipFrame.Size = UDim2.fromOffset(FrameWidth, FrameHeight)
 end
 
-local function PlaceTooltip(MousePosition: Vector2)
+local function GetViewportBounds(): (Vector2, number)
+    local ParentGui = TooltipFrame.Parent
+    local Bounds: Vector2? = nil
+
+    if typeof(ParentGui) == "Instance" and ParentGui:IsA("ScreenGui") then
+        local Ok, Size = pcall(function()
+            return (ParentGui :: any).AbsoluteSize
+        end)
+        if Ok and typeof(Size) == "Vector2" and Size.X > 0 and Size.Y > 0 then
+            Bounds = Size
+        end
+    end
+
+    if not Bounds then
+        local Camera = workspace.CurrentCamera
+        Bounds = (Camera and Camera.ViewportSize) or Vector2.new(1280, 720)
+    end
+
+    local TopInset = 0
+    if typeof(ParentGui) == "Instance" and ParentGui:IsA("ScreenGui") then
+        local IgnoreInset = true
+        pcall(function()
+            IgnoreInset = (ParentGui :: any).IgnoreGuiInset == true
+        end)
+        if not IgnoreInset then
+            local Ok, Inset = pcall(function()
+                return GuiService:GetGuiInset()
+            end)
+            if Ok and typeof(Inset) == "Vector2" then
+                TopInset = Inset.Y
+            end
+        end
+    end
+
+    return Bounds, TopInset
+end
+
+local function PlaceAtCursor(Position: Vector2, Style, Width: number, Height: number, Bounds: Vector2, TopInset: number)
+    local Margin = tonumber(Style.EdgeMargin) or 6
+    local OffsetX = tonumber(Style.CursorOffsetX) or tonumber(Style.OffsetX) or 8
+    local OffsetY = tonumber(Style.CursorOffsetY) or tonumber(Style.OffsetY) or 8
+
+    local MinX = Margin
+    local MinY = Margin + TopInset
+    local MaxX = math.max(MinX, Bounds.X - Margin - Width)
+    local MaxY = math.max(MinY, Bounds.Y - Margin - Height)
+
+    local X = Position.X + OffsetX
+    local Y = Position.Y + OffsetY
+
+    if Style.Flip ~= false then
+        if X + Width > Bounds.X - Margin then
+            X = Position.X - OffsetX - Width
+        end
+        if Y + Height > Bounds.Y - Margin then
+            Y = Position.Y - OffsetY - Height
+        end
+    end
+
+    TooltipFrame.Position = UDim2.fromOffset(math.floor(math.clamp(X, MinX, MaxX)), math.floor(math.clamp(Y, MinY, MaxY)))
+end
+
+local function PlaceTooltip(MousePosition: Vector2?)
     local Style = CurrentStyle
     if not Style then
         return
     end
 
-    local Camera = workspace.CurrentCamera
-    local Viewport = (Camera and Camera.ViewportSize) or Vector2.new(1280, 720)
-    local DPI = Library.DPIScale or 1
-    local Width = FrameWidth * DPI
-    local Height = FrameHeight * DPI
+    local Bounds, TopInset = GetViewportBounds()
+    local Scale = tonumber(TooltipScale.Scale) or tonumber(Library.DPIScale) or 1
+    local Width = FrameWidth * Scale
+    local Height = FrameHeight * Scale
     local Margin = tonumber(Style.EdgeMargin) or 6
+    local SideGap = tonumber(Style.PlacementGap) or 6
+    local NudgeX = tonumber(Style.OffsetX) or 0
+    local NudgeY = tonumber(Style.OffsetY) or 0
 
-    local OffsetX, OffsetY
-    if Library.ShowCustomCursor then
-        OffsetX = tonumber(Style.CursorOffsetX) or tonumber(Style.OffsetX) or 8
-        OffsetY = tonumber(Style.CursorOffsetY) or tonumber(Style.OffsetY) or 8
+    local MinX = Margin
+    local MinY = Margin + TopInset
+    local MaxX = Bounds.X - Margin
+    local MaxY = Bounds.Y - Margin
+
+    local Instance = CurrentHoverInstance
+    local AbsPos, AbsSize = nil, nil
+    if typeof(Instance) == "Instance" and Instance.Parent ~= nil then
+        local Ok, Position, Size = pcall(function()
+            return (Instance :: any).AbsolutePosition, (Instance :: any).AbsoluteSize
+        end)
+        if Ok and typeof(Position) == "Vector2" and typeof(Size) == "Vector2" and Size.X > 0 and Size.Y > 0 then
+            AbsPos = Position
+            AbsSize = Size
+        end
+    end
+
+    if not AbsPos or not AbsSize then
+        local Fallback = MousePosition or Vector2.new(Mouse.X, Mouse.Y)
+        PlaceAtCursor(Fallback, Style, Width, Height, Bounds, TopInset)
+        return
+    end
+
+    local Left = AbsPos.X
+    local Top = AbsPos.Y
+    local Right = Left + AbsSize.X
+    local Bottom = Top + AbsSize.Y
+
+    local SpaceAbove = Top - MinY
+    local SpaceBelow = MaxY - Bottom
+    local SpaceLeft = Left - MinX
+    local SpaceRight = MaxX - Right
+
+    local NeedVertical = Height + SideGap
+    local NeedHorizontal = Width + SideGap
+
+    local Preferred = typeof(Style.Placement) == "string" and string.lower(Style.Placement) or "auto"
+    local Side: string? = nil
+    if Preferred == "top" or Preferred == "above" then
+        Side = "Top"
+    elseif Preferred == "bottom" or Preferred == "below" then
+        Side = "Bottom"
+    elseif Preferred == "left" then
+        Side = "Left"
+    elseif Preferred == "right" then
+        Side = "Right"
+    end
+
+    if Side and Style.Flip ~= false then
+        local Fits = (Side == "Top" and SpaceAbove >= NeedVertical)
+            or (Side == "Bottom" and SpaceBelow >= NeedVertical)
+            or (Side == "Left" and SpaceLeft >= NeedHorizontal)
+            or (Side == "Right" and SpaceRight >= NeedHorizontal)
+        if not Fits then
+            Side = nil
+        end
+    end
+
+    if not Side then
+        if Style.Flip == false and Preferred == "auto" then
+            Side = "Top"
+        elseif SpaceAbove >= NeedVertical then
+            Side = "Top"
+        elseif SpaceBelow >= NeedVertical then
+            Side = "Bottom"
+        elseif SpaceRight >= NeedHorizontal then
+            Side = "Right"
+        elseif SpaceLeft >= NeedHorizontal then
+            Side = "Left"
+        elseif SpaceBelow >= SpaceAbove then
+            Side = "Bottom"
+        else
+            Side = "Top"
+        end
+    end
+
+    local CenterX = Left + (AbsSize.X - Width) / 2
+    local CenterY = Top + (AbsSize.Y - Height) / 2
+    local X, Y
+    if Side == "Top" then
+        X = CenterX
+        Y = Top - SideGap - Height
+    elseif Side == "Bottom" then
+        X = CenterX
+        Y = Bottom + SideGap
+    elseif Side == "Left" then
+        X = Left - SideGap - Width
+        Y = CenterY
     else
-        OffsetX = tonumber(Style.OffsetX) or 14
-        OffsetY = tonumber(Style.OffsetY) or 12
+        X = Right + SideGap
+        Y = CenterY
     end
 
-    local X = MousePosition.X + OffsetX
-    local Y = MousePosition.Y + OffsetY
+    X += NudgeX
+    Y += NudgeY
 
-    if Style.Flip ~= false then
-        if X + Width > Viewport.X - Margin then
-            X = MousePosition.X - OffsetX - Width
-        end
-        if Y + Height > Viewport.Y - Margin then
-            Y = MousePosition.Y - OffsetY - Height
-        end
-    end
-
-    X = math.clamp(X, Margin, math.max(Margin, Viewport.X - Margin - Width))
-    Y = math.clamp(Y, Margin, math.max(Margin, Viewport.Y - Margin - Height))
+    X = math.clamp(X, MinX, math.max(MinX, MaxX - Width))
+    Y = math.clamp(Y, MinY, math.max(MinY, MaxY - Height))
 
     TooltipFrame.Position = UDim2.fromOffset(math.floor(X), math.floor(Y))
 end
@@ -9100,6 +9280,31 @@ local function ResolveTooltipStyle(TooltipTable, Content)
     end
 
     local Style = ResolveOverlayStyle("Tooltip", Info, TooltipStyleDefaults)
+
+    -- Library.Defaults.Tooltip (and the Global tokens it inherits) still pin the legacy cramped
+    -- padding and stray gaps. Prefer the tooltip module defaults for every token the caller
+    -- did not style explicitly.
+    local KindDefaults = typeof(Library.Defaults) == "table" and Library.Defaults.Tooltip or nil
+    local GlobalDefaults = typeof(Library.Defaults) == "table" and Library.Defaults.Global or nil
+    local KindStyle = typeof(Library.Style) == "table" and Library.Style.Tooltip or nil
+    for Key, DefaultValue in TooltipStyleDefaults do
+        local LegacyValue = nil
+        if typeof(KindDefaults) == "table" and KindDefaults[Key] ~= nil then
+            LegacyValue = KindDefaults[Key]
+        elseif typeof(GlobalDefaults) == "table" and GlobalDefaults[Key] ~= nil then
+            LegacyValue = GlobalDefaults[Key]
+        end
+        if
+            LegacyValue ~= nil
+            and Style[Key] == LegacyValue
+            and not (typeof(Info) == "table" and Info[Key] ~= nil)
+            and not (typeof(ExplicitStyle) == "table" and ExplicitStyle[Key] ~= nil)
+            and not (typeof(KindStyle) == "table" and KindStyle[Key] ~= nil)
+        then
+            Style[Key] = DefaultValue
+        end
+    end
+
     local Config = Library.TooltipConfig
     if typeof(Config) == "table" then
         local function HasExplicit(Key)
@@ -9112,11 +9317,10 @@ local function ResolveTooltipStyle(TooltipTable, Content)
             return false
         end
 
-        if Config.FollowCursor ~= nil and not HasExplicit("FollowCursor") then
-            Style.FollowCursor = Config.FollowCursor
-        end
-        if Config.Flip ~= nil and not HasExplicit("Flip") then
-            Style.Flip = Config.Flip
+        for _, Key in { "FollowCursor", "Flip", "MaxWidth", "EdgeMargin", "PlacementGap", "Placement" } do
+            if Config[Key] ~= nil and not HasExplicit(Key) then
+                Style[Key] = Config[Key]
+            end
         end
     end
     return Style
@@ -9239,9 +9443,6 @@ local function EnsureCursorTracker()
             StopActiveHover(Instance)
             return
         end
-        if CurrentStyle and CurrentStyle.FollowCursor == false then
-            return
-        end
 
         PlaceTooltip(Position)
     end))
@@ -9262,7 +9463,7 @@ local function ShowTooltipNow(TooltipTable, HoverInstance, Content, Style)
 
     ApplyTooltipStyle(Content, Style)
     ApplyTooltipLayout(Content, Style)
-    PlaceTooltip(Vector2.new(Mouse.X, Mouse.Y))
+    PlaceTooltip()
     ShowTooltip(Style)
     EnsureCursorTracker()
 end
@@ -9390,7 +9591,7 @@ function Library:AddTooltip(Info: string | { [string]: any }, DisabledInfo: any,
             ActiveContent = Content
             ApplyTooltipStyle(Content, Style)
             ApplyTooltipLayout(Content, Style)
-            PlaceTooltip(Vector2.new(Mouse.X, Mouse.Y))
+            PlaceTooltip()
         end
     end
 
@@ -9437,14 +9638,23 @@ if typeof(Library.RegisterStyleApplier) == "function" then
             ApplyTooltipStyle(ActiveContent, Style)
             ApplyTooltipLayout(ActiveContent, Style)
             if TooltipFrame.Visible then
-                PlaceTooltip(Vector2.new(Mouse.X, Mouse.Y))
+                PlaceTooltip()
             end
-        elseif TooltipFrame.Parent then
-            TooltipPadding.PaddingTop = UDim.new(0, tonumber(Style.PaddingTop) or 2)
-            TooltipPadding.PaddingBottom = UDim.new(0, tonumber(Style.PaddingBottom) or 2)
-            TooltipPadding.PaddingLeft = UDim.new(0, tonumber(Style.PaddingLeft) or 4)
-            TooltipPadding.PaddingRight = UDim.new(0, tonumber(Style.PaddingRight) or 4)
+        else
+            ApplyTooltipStyle({}, Style)
             TooltipCorner.CornerRadius = OverlayStyleCorner(Style.CornerRadius, Library.CornerRadius / 2)
+        end
+    end)
+end
+
+if typeof(Library.OnSchemeChanged) == "function" then
+    pcall(Library.OnSchemeChanged, Library, function()
+        if ActiveContent and CurrentStyle then
+            ApplyTooltipStyle(ActiveContent, CurrentStyle)
+            if TooltipFrame.Visible then
+                ApplyTooltipLayout(ActiveContent, CurrentStyle)
+                PlaceTooltip()
+            end
         end
     end)
 end
@@ -9991,6 +10201,7 @@ do
             local Checkbox = New("Frame", {
                 AnchorPoint = Vector2.new(0, 0.5),
                 BackgroundColor3 = "MainColor",
+                ClipsDescendants = true,
                 Position = UDim2.fromScale(0, 0.5),
                 Size = UDim2.fromOffset(14, 14),
                 SizeConstraint = Enum.SizeConstraint.RelativeYY,
@@ -10009,10 +10220,12 @@ do
             })
 
             local CheckImage = New("ImageLabel", {
+                AnchorPoint = Vector2.new(0.5, 0.5),
                 ImageColor3 = "FontColor",
                 ImageTransparency = 1,
-                Position = UDim2.fromOffset(2, 2),
-                Size = UDim2.new(1, -4, 1, -4),
+                Position = UDim2.fromScale(0.5, 0.5),
+                ScaleType = Enum.ScaleType.Fit,
+                Size = UDim2.fromScale(0.66, 0.66),
                 Parent = Checkbox,
             })
             if CheckIcon then
@@ -10045,9 +10258,12 @@ do
             local ToggleIconSize = Info.ToggleIconSize
             if ToggleIconSize ~= nil then
                 if typeof(ToggleIconSize) == "number" then
+                    local BoxPx = 14
+                    local Inset = 2
+                    local Px = math.clamp(ToggleIconSize, 1, math.max(BoxPx - Inset * 2, 1))
                     CheckImage.AnchorPoint = Vector2.new(0.5, 0.5)
                     CheckImage.Position = UDim2.fromScale(0.5, 0.5)
-                    CheckImage.Size = UDim2.fromOffset(ToggleIconSize, ToggleIconSize)
+                    CheckImage.Size = UDim2.fromScale(Px / BoxPx, Px / BoxPx)
                 elseif typeof(ToggleIconSize) == "UDim2" then
                     CheckImage.AnchorPoint = Vector2.new(0.5, 0.5)
                     CheckImage.Position = UDim2.fromScale(0.5, 0.5)
@@ -15833,8 +16049,9 @@ do
 
             if typeof(First) == "table" or typeof(Second) == "table" then
                 local Params = typeof(First) == "table" and First or Second
+                local StringLabel = typeof(First) == "string" and Params.Text == nil
 
-                Info.Text = Params.Text or ""
+                Info.Text = Params.Text or if StringLabel then First else ""
                 Info.Func = Params.Func or Params.Callback or function() end
                 Info.DoubleClick = Params.DoubleClick
 
@@ -15843,8 +16060,8 @@ do
 
                 Info.Risky = Params.Risky or false
                 Info.Disabled = Params.Disabled or false
-                Info.Visible = Params.Visible or true
-                Info.Idx = typeof(Second) == "table" and First or nil
+                Info.Visible = if typeof(Params.Visible) == "boolean" then Params.Visible else true
+                Info.Idx = typeof(Second) == "table" and not StringLabel and First or nil
 
                 Info.Icon = Params.Icon
                 Info.IconColor = Params.IconColor
@@ -16590,6 +16807,7 @@ do
 
         local Checkbox = New("Frame", {
             BackgroundColor3 = S.Background,
+            ClipsDescendants = true,
             Size = UDim2.fromScale(1, 1),
             SizeConstraint = Enum.SizeConstraint.RelativeYY,
             Parent = Button,
@@ -16619,10 +16837,12 @@ do
         })
 
         local CheckImage = New("ImageLabel", {
+            AnchorPoint = Vector2.new(0.5, 0.5),
             ImageColor3 = S.CheckIconColor or "FontColor",
             ImageTransparency = 1,
-            Position = UDim2.fromOffset(2, 2),
-            Size = UDim2.new(1, -4, 1, -4),
+            Position = UDim2.fromScale(0.5, 0.5),
+            ScaleType = Enum.ScaleType.Fit,
+            Size = UDim2.fromScale(0.66, 0.66),
             Parent = Checkbox,
         })
 
@@ -16630,27 +16850,35 @@ do
         Toggle.CheckboxStroke = CheckboxStroke
         Toggle.CheckImage = CheckImage
 
+        local function ResolveBoxPixels()
+            local Style = Toggle.Style or CheckboxStyleDefaults
+            if typeof(Style.BoxSize) == "number" then
+                return Style.BoxSize
+            end
+            return tonumber(Style.Height) or CheckboxStyleDefaults.Height
+        end
+
         local function ApplyIconGeometry()
             local Style = Toggle.Style or CheckboxStyleDefaults
+            local Inset = tonumber(Style.CheckInset) or 2
+            local BoxPx = math.max(ResolveBoxPixels(), 1)
             local Size = Toggle.IconSize
             if Size == nil then
                 Size = Style.CheckIconSize
             end
 
-            local Inset = tonumber(Style.CheckInset) or 2
+            CheckImage.AnchorPoint = Vector2.new(0.5, 0.5)
+            CheckImage.Position = UDim2.fromScale(0.5, 0.5)
+            CheckImage.ScaleType = Enum.ScaleType.Fit
 
             if typeof(Size) == "number" then
-                CheckImage.AnchorPoint = Vector2.new(0.5, 0.5)
-                CheckImage.Position = UDim2.fromScale(0.5, 0.5)
-                CheckImage.Size = UDim2.fromOffset(Size, Size)
+                local MaxPx = math.max(BoxPx - Inset * 2, 1)
+                local Px = math.clamp(Size, 1, MaxPx)
+                CheckImage.Size = UDim2.fromScale(Px / BoxPx, Px / BoxPx)
             elseif typeof(Size) == "UDim2" then
-                CheckImage.AnchorPoint = Vector2.new(0.5, 0.5)
-                CheckImage.Position = UDim2.fromScale(0.5, 0.5)
                 CheckImage.Size = Size
             else
-                CheckImage.AnchorPoint = Vector2.new(0, 0)
-                CheckImage.Position = UDim2.fromOffset(Inset, Inset)
-                CheckImage.Size = UDim2.new(1, -Inset * 2, 1, -Inset * 2)
+                CheckImage.Size = UDim2.fromScale(0.66, 0.66)
             end
         end
 
@@ -17131,6 +17359,7 @@ do
         local Ball = New("Frame", {
             AnchorPoint = Vector2.new(0.5, 0.5),
             BackgroundColor3 = S.BallColor,
+            ClipsDescendants = true,
             Position = UDim2.fromScale(0, 0.5),
             Size = UDim2.fromScale(1, 1),
             SizeConstraint = Enum.SizeConstraint.RelativeYY,
@@ -17171,9 +17400,19 @@ do
                 return
             end
 
+            local Style = Toggle.Style or ToggleStyleDefaults
+            local TrackHeight = tonumber(Style.SwitchHeight) or SwTrackHeight
+            local Padding = tonumber(Style.SwitchPadding) or SwPadding
+            local BallPx = math.max(TrackHeight - Padding * 2, 1)
+
+            KnobIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+            KnobIcon.Position = UDim2.fromScale(0.5, 0.5)
+            KnobIcon.ScaleType = Enum.ScaleType.Fit
+
             local Size = Toggle.IconSize
             if typeof(Size) == "number" then
-                KnobIcon.Size = UDim2.fromOffset(Size, Size)
+                local Px = math.clamp(Size, 1, math.max(BallPx - 2, 1))
+                KnobIcon.Size = UDim2.fromScale(Px / BallPx, Px / BallPx)
             elseif typeof(Size) == "UDim2" then
                 KnobIcon.Size = Size
             else
@@ -21422,9 +21661,9 @@ do
             Corner = nil,
         }
 
-        --// DRO-12: bulk selection header default (on for Multi unless disabled) \\--
+        --// DRO-12: bulk selection header is opt-in (SelectAllButtons = true) \\--
         local RawSelectAll = typeof(RawInfo) == "table" and RawInfo.SelectAllButtons or nil
-        local UseSelectAll = Dropdown.Multi and RawSelectAll ~= false
+        local UseSelectAll = Dropdown.Multi and (RawSelectAll == true or Info.SelectAllButtons == true)
         local HeaderOffset = UseSelectAll and ItemHeight or 0
 
         local MinSelected = math.max(tonumber(Info.MinSelected) or 0, (not Info.AllowNull) and 1 or 0)
@@ -23036,7 +23275,7 @@ do
 
             ExpandOverlay = New("TextButton", {
                 AutoButtonColor = false,
-                BackgroundColor3 = "DarkColor",
+                BackgroundColor3 = "BackgroundColor",
                 BackgroundTransparency = 1,
                 Size = UDim2.fromScale(1, 1),
                 Text = "",
@@ -23060,7 +23299,7 @@ do
             ExpandFrame = New("TextButton", {
                 AnchorPoint = Vector2.new(0.5, 0.5),
                 AutoButtonColor = false,
-                BackgroundColor3 = "BackgroundColor",
+                BackgroundColor3 = "MainColor",
                 Position = UDim2.fromScale(0.5, 0.5),
                 Size = ExpandSize,
                 Text = "",
@@ -23110,7 +23349,7 @@ do
             local CloseIcon = Library:GetIcon("x")
             local CloseButton = New("TextButton", {
                 AnchorPoint = Vector2.new(1, 0.5),
-                BackgroundColor3 = "MainColor",
+                BackgroundColor3 = "AccentColor",
                 BackgroundTransparency = 1,
                 Position = UDim2.new(1, -8, 0.5, 0),
                 Size = UDim2.fromOffset(22, 22),
@@ -23158,7 +23397,7 @@ do
                 ListTop = 34 + 38
 
                 ExpandSearchBox = New("TextBox", {
-                    BackgroundColor3 = "MainColor",
+                    BackgroundColor3 = "BackgroundColor",
                     PlaceholderText = Dropdown.SearchPlaceholder,
                     Position = UDim2.fromOffset(10, 42),
                     Size = UDim2.new(1, -20, 0, 26),
@@ -23251,7 +23490,7 @@ do
             if UseSelectAll then
                 local function MakeBulkItem(Text, Order, State)
                     local ItemFrame = New("Frame", {
-                        BackgroundColor3 = "MainColor",
+                        BackgroundColor3 = "AccentColor",
                         BackgroundTransparency = 1,
                         LayoutOrder = Order,
                         Parent = ExpandList,
@@ -23280,7 +23519,7 @@ do
                     })
 
                     Button.MouseEnter:Connect(function()
-                        TweenService:Create(ItemFrame, Library.TweenInfo, { BackgroundTransparency = 0.5 }):Play()
+                        TweenService:Create(ItemFrame, Library.TweenInfo, { BackgroundTransparency = 0.88 }):Play()
                     end)
                     Button.MouseLeave:Connect(function()
                         TweenService:Create(ItemFrame, Library.TweenInfo, { BackgroundTransparency = 1 }):Play()
@@ -23297,7 +23536,7 @@ do
             CreateExpandedItem = function()
                 local Item = {}
                 local Frame = New("Frame", {
-                    BackgroundColor3 = "MainColor",
+                    BackgroundColor3 = "AccentColor",
                     BackgroundTransparency = 1,
                     LayoutOrder = 0,
                     Visible = false,
@@ -23385,8 +23624,8 @@ do
                     end
 
                     local Selected = IsValueSelected(Entry.Value)
-                    Frame.BackgroundTransparency = Selected and 0 or 1
-                    Stroke.Transparency = Selected and 0.2 or 0.7
+                    Frame.BackgroundTransparency = Selected and 0.72 or 1
+                    Stroke.Transparency = Selected and 0.3 or 0.7
 
                     local Disabled = Entry.IsDisabled
                     Button.TextTransparency = Disabled and 0.8 or Selected and 0 or 0.4
@@ -23462,7 +23701,7 @@ do
                         return
                     end
 
-                    TweenService:Create(Frame, Library.TweenInfo, { BackgroundTransparency = 0.5 }):Play()
+                    TweenService:Create(Frame, Library.TweenInfo, { BackgroundTransparency = 0.9 }):Play()
                 end)
                 Button.MouseLeave:Connect(function()
                     local Entry = Item.Entry
@@ -25208,7 +25447,7 @@ do
 
             ExpandOverlay = New("TextButton", {
                 AutoButtonColor = false,
-                BackgroundColor3 = "DarkColor",
+                BackgroundColor3 = "BackgroundColor",
                 BackgroundTransparency = 1,
                 Size = UDim2.fromScale(1, 1),
                 Text = "",
