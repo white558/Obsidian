@@ -8914,19 +8914,11 @@ local function ResolveVariantColor(Variant: string?)
     return OverlayResolveColor(Override)
 end
 
-local function ApplyTooltipGradient(Background)
-    if typeof(Library.ApplyGradientSurface) ~= "function" then
-        return
-    end
-    pcall(Library.ApplyGradientSurface, Library, TooltipFrame, Background or "BackgroundColor")
-end
-
 local function ApplyTooltipStyle(Content, Style)
     local VariantColor = ResolveVariantColor(Content.Variant)
     local Background = Style.Background or "BackgroundColor"
 
     ApplyThemedProperty(TooltipFrame, "BackgroundColor3", Background)
-    ApplyTooltipGradient(Background)
     ApplyThemedProperty(TooltipLabel, "TextColor3", Style.TextColor or "FontColor")
     ApplyThemedProperty(TooltipTitle, "TextColor3", Style.TitleColor or Style.TextColor or "FontColor")
     ApplyThemedProperty(TooltipIcon, "ImageColor3", Content.IconColor or Style.IconColor or "FontColor")
@@ -22250,7 +22242,6 @@ do
                 CornerRadius = LiveHalfCorner(),
                 Parent = Container,
             }); table.insert(Library.Corners, Corner)
-            ApplySurfaceGradient(Container, "MainColor")
 
             local Image = New("ImageLabel", {
                 BackgroundTransparency = 1,
@@ -23581,7 +23572,6 @@ do
                             Parent = ItemFrame,
                         })
                     )
-                    ApplySurfaceGradient(ItemFrame, "MainColor")
                     New("UIStroke", {
                         Color = "OutlineColor",
                         Transparency = 0.5,
@@ -23629,7 +23619,6 @@ do
                         Parent = Frame,
                     })
                 )
-                ApplySurfaceGradient(Frame, "MainColor")
                 local Stroke = New("UIStroke", {
                     Color = "OutlineColor",
                     Transparency = 0.7,
@@ -33885,6 +33874,13 @@ end
             Text = "",
             Parent = Holder,
         })
+        table.insert(
+            Library.Corners,
+            New("UICorner", {
+                CornerRadius = ExtrasDCorner(Style.CornerRadius),
+                Parent = Header,
+            })
+        )
 
         local Icon = Info.Icon and Library:GetCustomIcon(Info.Icon) or nil
         if Icon then
@@ -34181,6 +34177,15 @@ end
             { "Height", "RowHeight", "TextSize", "TitleTextSize", "SearchHeight", "SearchTextSize", "Background", "Stroke", "CornerRadius" }
         )
 
+        local HasExplicitCorner = Info.CornerRadius ~= nil
+            or (typeof(Info.Style) == "table" and Info.Style.CornerRadius ~= nil)
+            or (typeof(Info.Design) == "table" and Info.Design.CornerRadius ~= nil)
+            or (Library.Style and Library.Style.ListBox ~= nil and Library.Style.ListBox.CornerRadius ~= nil)
+            or (Library.Defaults and Library.Defaults.ListBox ~= nil and Library.Defaults.ListBox.CornerRadius ~= nil)
+        if not HasExplicitCorner then
+            Style.CornerRadius = "Half"
+        end
+
         local Height = tonumber(Style.Height) or 156
         local RowHeight = math.max(12, tonumber(Style.RowHeight) or 22)
         local SearchHeight = tonumber(Style.SearchHeight) or 21
@@ -34188,7 +34193,7 @@ end
         local RowTextTransparency = tonumber(Style.RowTextTransparency) or 0.5
         local HoverTransparency = tonumber(Style.HoverTransparency) or 0.86
         local PanelCorner = ExtrasDCorner(Style.CornerRadius)
-        local HalfCorner = UDim.new(PanelCorner.Scale, PanelCorner.Offset / 2)
+        local HalfCorner = PanelCorner
         local MarkerCorner = Library.CornerRadius > 0 and UDim.new(1, 0) or UDim.new(0, 0)
 
         local ListBox = {
@@ -36125,6 +36130,13 @@ end
             Visible = false,
             Parent = Box,
         })
+        table.insert(
+            Library.Corners,
+            New("UICorner", {
+                CornerRadius = ResolveCorner("Half"),
+                Parent = Caption,
+            })
+        )
 
         New("UIPadding", {
             PaddingBottom = UDim.new(0, 2),
@@ -45405,6 +45417,13 @@ function Library:CreateWindow(WindowInfo)
                 Text = "",
                 Parent = SidebarList,
             })
+            table.insert(
+                Library.Corners,
+                New("UICorner", {
+                    CornerRadius = Library:StyleCorner("CornerRadius"),
+                    Parent = Entry,
+                })
+            )
 
             local Marker = New("Frame", {
                 AnchorPoint = Vector2.new(0, 0.5),
