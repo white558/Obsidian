@@ -10202,6 +10202,7 @@ do
             local Label = New("TextLabel", {
                 AutomaticSize = Enum.AutomaticSize.X,
                 BackgroundTransparency = 1,
+                Position = UDim2.fromOffset(KeybindsToggle.Normal and 0 or 22, 0),
                 Size = UDim2.fromScale(0, 1),
                 Text = "",
                 TextSize = RowTextSize,
@@ -40390,7 +40391,8 @@ function Library:CreateWindow(WindowInfo)
 
         function Library:ApplyKeybindsVisibility()
             if Library.KeybindFrame then
-                Library.KeybindFrame.Visible = Library.KeybindsVisible == true and Library.Toggled == true
+                -- The keybind drawer stays visible even when the main window is closed.
+                Library.KeybindFrame.Visible = Library.KeybindsVisible == true
             end
         end
 
@@ -40408,10 +40410,12 @@ function Library:CreateWindow(WindowInfo)
             return Library:SetKeybindsVisible(not Library.KeybindsVisible)
         end
 
-        if WindowInfo.KeybindsKeybind ~= false then
-            Library.KeybindsKeybind = Library.KeybindsKeybind or WindowInfo.KeybindsKeybind or Enum.KeyCode.K
+        do
+            -- No default hotkey: the keybind drawer is opened via Library:SetKeybindsVisible / ToggleKeybinds
+            -- unless the script explicitly opts in with WindowInfo.KeybindsKeybind.
+            Library.KeybindsKeybind = Library.KeybindsKeybind or WindowInfo.KeybindsKeybind
             Library:GiveSignal(UserInputService.InputBegan:Connect(function(Input: InputObject, Processed: boolean)
-                if Processed or Library.Unloaded or not Library.Toggled then
+                if Processed or Library.Unloaded then
                     return
                 end
                 if Input.UserInputType ~= Enum.UserInputType.Keyboard then
